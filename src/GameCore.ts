@@ -117,7 +117,7 @@ export class GameCore {
       this.vehicles.beginStep();
       if (!driving) this.player.update(step, this.input, this.camera.yaw);
       else if (this.customers.canDrive(driving)) driving.drive(step, this.input);
-      this.world.update(step, this.customers, driving ? null : this.player);
+      this.world.update(step, this.customers, driving ? null : this.player, this.camera.entity);
       this.customers.update(step, driving ? null : this.player, driving);
       this.accumulator -= step;
     }
@@ -138,6 +138,7 @@ export class GameCore {
 
   private syncHud(): void {
     this.ui.economy(this.economy.balance, this.parking);
+    this.ui.environment(this.world.environment.timeLabel, this.world.environment.dayPart, this.world.environment.weather);
     const { current } = this.customers;
     const { driving } = this.interaction;
     if (driving && !this.customers.canDrive(driving)) {
@@ -218,6 +219,7 @@ export class GameCore {
     const { driving, near } = this.interaction;
     return {
       mode: this.mode, clock: this.customers.clock, backend: gl.getParameter(gl.VERSION) as string,
+      environment: { time: this.world.environment.timeLabel, dayPart: this.world.environment.dayPart, weather: this.world.environment.weather },
       renderer: renderer ? gl.getParameter(renderer.UNMASKED_RENDERER_WEBGL) as string : null,
       width: canvas.width, height: canvas.height, pointerLocked: document.pointerLockElement === canvas,
       settings: { ...settings }, glError: gl.getError(), drawCalls: this.app.stats.drawCalls.total,

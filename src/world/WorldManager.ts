@@ -1,5 +1,6 @@
 import {
-  Color, Entity, EnvLighting, FOG_LINEAR, PIXELFORMAT_RGBA8, Quat, reprojectTexture,
+  BLEND_NORMAL, Color, Curve, CurveSet, EMITTERSHAPE_BOX, Entity, EnvLighting, FOG_LINEAR,
+  PIXELFORMAT_RGBA8, Quat, reprojectTexture,
   SHADOW_PCF3_32F, SHADOW_PCF5_32F, Texture, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBP,
   Vec3, type AppBase, type StandardMaterial,
 } from 'playcanvas';
@@ -12,14 +13,20 @@ import { createPalette } from './Art.ts';
 import { CollisionWorld } from './CollisionWorld.ts';
 import { District } from './District.ts';
 import { Lot } from './Lot.ts';
+import { EnvironmentManager } from './EnvironmentManager.ts';
 
 export class WorldManager {
   readonly root = new Entity('Karaköy · Rıhtım Caddesi');
   readonly collisions = new CollisionWorld();
   readonly contactShadow: StandardMaterial;
   readonly lot: Lot;
+  readonly environment = new EnvironmentManager();
   private readonly sun = new Entity('Afternoon sunlight');
+  private readonly fill = new Entity('Soft sky bounce');
+  private readonly rain = new Entity('Rainfall');
+  private readonly rainAnchor = new Vec3();
   private readonly district: District;
+  private raining = false;
 
   constructor(private readonly app: AppBase, assets: AssetManager) {
     const device = app.graphicsDevice;
@@ -30,6 +37,50 @@ export class WorldManager {
     this.district.build();
     this.lot = new Lot(device, this.root, palette, this.collisions);
     this.lighting(assets.sky);
+    this.createRain();
+    this.applyEnvironment();
+  }
+
+  private createRain(): void {
+    this.rain.addComponent('particlesystem', {
+      autoPlay: false,
+      numParticles: 520,
+      lifetime: 1.25,
+      rate: 0.0045,
+      rate2: 0.009,
+      preWarm: true,
+      loop: true,
+      emitterShape: EMITTERSHAPE_BOX,
+      emitterExtents: new Vec3(16, 7, 16),
+      wrap: true,
+      wrapBounds: new Vec3(32, 18, 32),
+      localSpace: false,
+      velocityGraph: new CurveSet([
+        [0, -0.45, 1, -0.45],
+        [0, -9.5, 1, -9.5],
+        [0, -0.3, 1, -0.3],
+      ]),
+      velocityGraph2: new CurveSet([
+        [0, 0.45, 1, 0.45],
+        [0, -12, 1, -12],
+        [0, 0.3, 1, 0.3],
+      ]),
+      colorGraph: new CurveSet([
+        [0, 0.63, 1, 0.63],
+        [0, 0.76, 1, 0.76],
+        [0, 0.88, 1, 0.88],
+      ]),
+      alphaGraph: new Curve([0, 0.04, 0.08, 0.58, 0.82, 0.5, 1, 0]),
+      scaleGraph: new Curve([0, 0.012, 1, 0.012]),
+      blendType: BLEND_NORMAL,
+      depthWrite: false,
+      lighting: false,
+      intensity: 0.7,
+      alignToMotion: true,
+      stretch: 0.033,
+    });
+    this.rain.particlesystem!.enabled = false;
+    this.root.addChild(this.rain);
   }
 
   private lighting(source: Texture): void {
@@ -60,11 +111,58 @@ export class WorldManager {
     });
     this.sun.setLocalEulerAngles(47, -32, 0);
     this.root.addChild(this.sun);
-    const fill = new Entity('Soft sky bounce');
-    fill.addComponent('light', { type: 'directional', color: new Color(0.75, 0.83, 1), intensity: 0.29 });
-    fill.setLocalEulerAngles(38, 142, 22);
-    this.root.addChild(fill);
+    this.fill.addComponent('light', { type: 'directional', color: new Color(0.75, 0.83, 1), intensity: 0.29 });
+    this.fill.setLocalEulerAngles(38, 142, 22);
+    this.root.addChild(this.fill);
     this.app.scene.clusteredLightingEnabled = false;
+  }
+
+  private applyEnvironment(): void {
+    const hour = this.environment.hour;
+    const profile = this.daylight(hour);
+    const rainy = this.environment.weather === 'rainy';
+    const sunScale = rainy ? 0.62 : 1;
+    const ambientScale = rainy ? 0.9 : 1;
+    const sunlight = this.sun.light!;
+    sunlight.intensity = profile.intensity * sunScale;
+    sunlight.color.set(1, 0.92 - profile.warmth * 0.18, 0.82 - profile.warmth * 0.26);
+
+    const ambient = this.app.scene.ambientLight;
+    ambient.set(
+      (0.49 + profile.warmth * 0.055) * profile.ambient * 1.9 * ambientScale,
+      (0.52 - profile.warmth * 0.035) * profile.ambient * 1.9 * ambientScale,
+      (0.56 - profile.warmth * 0.085) * profile.ambient * 1.9 * ambientScale,
+    );
+    this.fill.light!.intensity = 0.13 + profile.ambient * 0.33 * ambientScale;
+    this.app.scene.skyboxIntensity = (0.42 + profile.intensity * 0.17) * (rainy ? 0.82 : 1);
+
+    const fog = this.app.scene.fog;
+    fog.start = rainy ? 26 : 36;
+    fog.end = rainy ? 98 : 124;
+    fog.color.set(rainy ? 0.5 : 0.76 - profile.warmth * 0.12,
+      rainy ? 0.56 : 0.77 - profile.warmth * 0.14, rainy ? 0.6 : 0.75 - profile.warmth * 0.12);
+  }
+
+  private daylight(hour: number): { intensity: number; warmth: number; ambient: number } {
+    const points = [
+      { hour: 6, intensity: 0.52, warmth: 0.92, ambient: 0.31 },
+      { hour: 8, intensity: 1.12, warmth: 0.68, ambient: 0.44 },
+      { hour: 11, intensity: 1.39, warmth: 0.26, ambient: 0.50 },
+      { hour: 14, intensity: 1.46, warmth: 0.12, ambient: 0.52 },
+      { hour: 17, intensity: 1.25, warmth: 0.36, ambient: 0.46 },
+      { hour: 19, intensity: 0.83, warmth: 0.72, ambient: 0.37 },
+      { hour: 22, intensity: 0.43, warmth: 0.96, ambient: 0.26 },
+    ];
+    const right = points.findIndex(point => point.hour >= hour);
+    if (right <= 0) return points[0];
+    const from = points[right - 1];
+    const to = points[right];
+    const blend = (hour - from.hour) / (to.hour - from.hour);
+    return {
+      intensity: from.intensity + (to.intensity - from.intensity) * blend,
+      warmth: from.warmth + (to.warmth - from.warmth) * blend,
+      ambient: from.ambient + (to.ambient - from.ambient) * blend,
+    };
   }
 
   applyGraphics(quality: GraphicsQuality, shadows: ShadowQuality): void {
@@ -77,9 +175,28 @@ export class WorldManager {
     light.shadowDistance = shadows === 'high' ? 53 : 42;
   }
 
-  update(dt: number, customer: CustomerManager, player: PlayerController | null): void {
+  update(dt: number, customer: CustomerManager, player: PlayerController | null, camera: Entity): void {
+    this.environment.update(dt);
+    this.applyEnvironment();
+    this.syncRain(camera);
     this.lot.entry.update(dt, customer.entryRequested, player);
     this.lot.exit.update(dt, customer.exitRequested, player);
+  }
+
+  private syncRain(camera: Entity): void {
+    camera.getPosition(this.rainAnchor);
+    this.rain.setPosition(this.rainAnchor.x, 11.5, this.rainAnchor.z);
+    const raining = this.environment.weather === 'rainy';
+    const particles = this.rain.particlesystem!;
+    if (raining && !this.raining) {
+      particles.enabled = true;
+      particles.reset();
+      particles.play();
+    } else if (!raining && this.raining) {
+      particles.stop();
+      particles.enabled = false;
+    }
+    this.raining = raining;
   }
 
   refresh(parking: ParkingManager): void {

@@ -6,6 +6,33 @@ import { arrivalRoute, departureRoute } from '../src/customers/Route.ts';
 import { createBox, overlapsBox, overlapsCircle, setBoxPose } from '../src/math.ts';
 import { fitInBay, ParkingManager } from '../src/parking/ParkingManager.ts';
 import { CollisionWorld } from '../src/world/CollisionWorld.ts';
+import { EnvironmentManager } from '../src/world/EnvironmentManager.ts';
+
+test('game time moves through morning, noon and evening while weather changes', () => {
+  const environment = new EnvironmentManager();
+  assert.equal(environment.timeLabel, '08:00');
+  assert.equal(environment.dayPart, 'morning');
+  assert.equal(environment.weather, 'sunny');
+
+  environment.update(40);
+  assert.equal(environment.dayPart, 'morning');
+  assert.equal(environment.weather, 'rainy');
+
+  environment.update(20);
+  assert.equal(environment.dayPart, 'noon');
+  assert.equal(environment.weather, 'rainy');
+
+  environment.update(172);
+  assert.equal(environment.dayPart, 'evening');
+  assert.equal(environment.weather, 'sunny');
+});
+
+test('game clock wraps to the next morning after the evening', () => {
+  const environment = new EnvironmentManager();
+  environment.update(300);
+  assert.equal(environment.timeLabel, '08:00');
+  assert.equal(environment.dayPart, 'morning');
+});
 
 test('all three vehicles must fit between the lines and stop parallel to the bay', () => {
   const bay = layout.bays[5];

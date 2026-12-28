@@ -2,6 +2,7 @@ import { graphicsPresets, type GraphicsQuality, type ShadowQuality } from '../co
 import { clamp } from '../math.ts';
 import type { ParkingManager } from '../parking/ParkingManager.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
+import type { DayPart, Weather } from '../world/EnvironmentManager.ts';
 
 export interface GraphicsSettings { quality: GraphicsQuality; shadows: ShadowQuality }
 export type MarkerKind = 'guide' | 'arrival' | 'departure';
@@ -45,6 +46,10 @@ export class UIManager {
   private readonly balance = get('balance');
   private readonly occupied = get('occupied');
   private readonly total = get('total');
+  private readonly worldTime = get('world-time');
+  private readonly dayPart = get('day-part');
+  private readonly weatherLabel = get('weather-label');
+  private readonly weatherIcon = get('weather-icon');
   private readonly tiles: HTMLElement[] = [];
   private readonly missionLabel = get('mission-label');
   private readonly missionTitle = get('mission-title');
@@ -159,6 +164,14 @@ export class UIManager {
       const state = parking.bays[index].state;
       if (this.tiles[index].dataset.state !== state) this.tiles[index].dataset.state = state;
     }
+  }
+
+  environment(time: string, dayPart: DayPart, weather: Weather): void {
+    write(this.worldTime, time);
+    write(this.dayPart, dayPart === 'morning' ? 'SABAH' : dayPart === 'noon' ? 'ÖĞLEN' : 'AKŞAM');
+    write(this.weatherLabel, weather === 'rainy' ? 'YAĞMURLU' : 'GÜNEŞLİ');
+    if (this.hud.dataset.weather !== weather) this.hud.dataset.weather = weather;
+    if (this.weatherIcon.dataset.weather !== weather) this.weatherIcon.dataset.weather = weather;
   }
 
   mission(label: string, title: string, description: string): void {

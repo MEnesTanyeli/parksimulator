@@ -8,6 +8,15 @@ export const gameConfig = {
   parkingAngle: 13 * Math.PI / 180,
   fixedStep: 1 / 90,
   maximumFrame: 0.08,
+  environment: {
+    dayStartHour: 6,
+    dayEndHour: 22,
+    initialHour: 8,
+    cycleSeconds: 300,
+    morningEndHour: 11,
+    noonEndHour: 17,
+    rainyWindows: [[76, 128], [216, 268]],
+  },
 } as const;
 
 export const layout = {

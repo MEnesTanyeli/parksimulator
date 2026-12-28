@@ -7,7 +7,7 @@ import './ui/style.css';
 
 import {
   AppBase, AppOptions, CameraComponentSystem, ContainerHandler, createGraphicsDevice, DEVICETYPE_WEBGL2,
-  LightComponentSystem, RenderComponentSystem, TextureHandler,
+  LightComponentSystem, ParticleSystemComponentSystem, RenderComponentSystem, TextureHandler,
 } from 'playcanvas';
 import { AssetManager } from './assets/AssetManager.ts';
 import { GameCore } from './GameCore.ts';
@@ -32,7 +32,7 @@ async function boot(): Promise<void> {
   const options = new AppOptions();
   options.graphicsDevice = device;
   options.devtools = false;
-  options.componentSystems = [CameraComponentSystem, LightComponentSystem, RenderComponentSystem];
+  options.componentSystems = [CameraComponentSystem, LightComponentSystem, RenderComponentSystem, ParticleSystemComponentSystem];
   options.resourceHandlers = [ContainerHandler, TextureHandler];
   app.init(options);
 
