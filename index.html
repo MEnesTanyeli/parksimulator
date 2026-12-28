@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#152126">
+    <meta name="description" content="Karaköy’de kendi otoparkını işlettiğin tarayıcı tabanlı 3B vale simülasyonu.">
+    <link rel="icon" href="./icon.png" type="image/png">
+    <title>Parking Empire</title>
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="viewport" tabindex="-1" aria-label="Karaköy Vale Otoparkı 3B oyun sahnesi"></canvas>
+      <div id="loading" class="loading" role="status">
+        <span class="parking-mark" aria-hidden="true">P</span>
+        <div class="loading-title">PARKING EMPIRE</div>
+        <div class="loading-track" aria-hidden="true"><i id="loading-progress"></i></div>
+        <p id="loading-text">Otopark hazırlanıyor…</p>
+        <button id="retry" class="button primary" type="button" hidden>Tekrar dene <span aria-hidden="true">↻</span></button>
+      </div>
+
+      <section id="front" class="front" aria-label="Ana menü" hidden>
+        <div class="front-brand"><span class="parking-mark" aria-hidden="true">P</span><span>KARAKÖY VALE<small>RIHTIM CADDESİ</small></span></div>
+        <div class="intro">
+          <div class="intro-rule" aria-hidden="true"></div>
+          <h1>PARKING<span>EMPIRE</span></h1>
+          <p>Müşteri araçlarını karşıla, park et<br class="wide-break"> ve teslim ederek para kazan.</p>
+          <div class="front-actions">
+            <button id="start" class="button primary" type="button">Vardiyaya başla <span aria-hidden="true">→</span></button>
+            <button id="menu-settings" class="button ghost" type="button">Grafik ayarları <span class="gear" aria-hidden="true">⚙</span></button>
+          </div>
+        </div>
+        <div class="front-controls" aria-label="Masaüstü kontrolleri">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Hareket</span>
+          <span><kbd>Fare</kbd> Bakış</span>
+          <span><kbd>Shift</kbd> Koş</span>
+          <span><kbd>E</kbd> Etkileşim</span>
+        </div>
+      </section>
+
+      <section id="hud" class="hud" aria-label="Oyun göstergeleri" hidden>
+        <div class="hud-brand" aria-label="Parking Empire"><span class="parking-mark" aria-hidden="true">P</span><span>PARKING<span>EMPIRE</span></span></div>
+        <div class="stats">
+          <div class="stat stat-balance"><span class="label">BAKİYE</span><strong id="balance">0</strong></div>
+          <div class="stat"><span class="label">DOLU PARK</span><strong><span id="occupied">0</span><small id="total">/ 6</small></strong>
+            <div id="stall-status" class="stall-status" aria-hidden="true"></div>
+          </div>
+        </div>
+        <section class="mission" aria-label="Aktif müşteri görevi" aria-live="polite">
+          <div class="mission-label" id="mission-label">MÜŞTERİ</div>
+          <h2 id="mission-title">Müşteri bekleniyor</h2>
+          <p id="mission-text"></p>
+        </section>
+        <div id="crosshair" class="crosshair" aria-hidden="true"></div>
+        <div id="objective" class="objective" aria-hidden="true" hidden><i></i><span id="objective-text"></span></div>
+        <div id="prompt" class="prompt" hidden><kbd>E</kbd><span id="prompt-text"></span></div>
+        <div id="toast" class="toast" role="status" hidden><span id="toast-icon" class="toast-icon" aria-hidden="true"></span><div><strong id="toast-title"></strong><span id="toast-text"></span></div></div>
+        <div class="pause-hint"><kbd>Esc</kbd> Duraklat</div>
+
+        <div id="vehicle-hud" class="vehicle-hud" hidden>
+          <div class="speed"><span id="speed" aria-label="Hız">00</span><div><span id="gear">N</span><small>KM/SA</small></div></div>
+          <div class="speed-track" aria-hidden="true"><i id="speed-fill"></i></div>
+          <div class="drive-controls"><span><kbd>W</kbd><kbd>S</kbd> Gaz / fren</span><span><kbd>A</kbd><kbd>D</kbd> Direksiyon</span><span><kbd>Space</kbd> El freni</span></div>
+        </div>
+      </section>
+
+      <section id="dialog" class="dialog-shade" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
+        <div class="dialog-panel">
+          <span class="parking-mark" aria-hidden="true">P</span>
+          <h2 id="dialog-title">Duraklatıldı</h2>
+          <div id="pause-actions" class="dialog-buttons">
+            <button id="resume" class="button primary" type="button">Devam et <span aria-hidden="true">→</span></button>
+            <button id="pause-settings" class="button ghost" type="button">Grafik ayarları <span class="gear" aria-hidden="true">⚙</span></button>
+          </div>
+          <div id="graphics" class="graphics" hidden>
+            <div class="settings-row"><span id="quality-label">Grafik kalitesi</span>
+              <div id="qualities" class="segments" role="group" aria-labelledby="quality-label">
+                <button type="button" data-quality="low">Düşük</button><button type="button" data-quality="medium">Orta</button><button type="button" data-quality="high">Yüksek</button>
+              </div>
+            </div>
+            <div class="settings-row"><span id="shadow-label">Gölgeler</span>
+              <div id="shadows" class="segments" role="group" aria-labelledby="shadow-label">
+                <button type="button" data-shadow="off">Kapalı</button><button type="button" data-shadow="soft">Yumuşak</button><button type="button" data-shadow="high">Yüksek</button>
+              </div>
+            </div>
+            <button id="settings-back" class="button ghost back" type="button"><span aria-hidden="true">←</span> Geri dön</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

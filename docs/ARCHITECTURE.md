@@ -1,0 +1,56 @@
+# Parking Empire mimarisi
+
+## Çalışma zamanı
+
+`main.ts` WebGL2 aygıtını açar, kullanılan PlayCanvas bileşenlerini kaydeder ve yerel varlıkları yükler. `GameCore` aynı kare döngüsünde girişi toplar, simülasyonu 90 Hz sabit adımla ilerletir, kamera ile sahneyi günceller ve HUD’a olayları aktarır. Duraklatma simülasyon saatini de durdurur. Görsel nesneler ekran yenilemesinde senkronize edilir.
+
+| Sistem | Sorumluluk |
+| --- | --- |
+| `AssetManager` | Yerel GLB/glTF ve doku kataloğu, PlayCanvas varlıkları, paylaşılan model örnekleri ve yüzey malzemeleri |
+| `WorldManager` | Otopark, çevre, ışık, gölge seviyesi, bariyerler ve statik çarpışma sınırları |
+| `PlayerController` | Kamera yönüne göre yürüme ve koşma, yatay çarpışma ve duvar boyunca kayma |
+| `CameraController` | Birinci şahıs bakış, araç takip kamerası, kamera çarpışması ve hedef işaretleri |
+| `VehicleManager` | Altı yeniden kullanılabilir araç, üç ayrı model ve sürüş profili |
+| `VehicleController` | Hızlanma, fren, geri vites, tekerlek ve direksiyon animasyonu, çarpışma |
+| `ParkingManager` | Altı yerin rezervasyonu, araç sınırlarının ve park hizasının denetimi |
+| `CustomerManager` | Müşteri rotaları, görev sırası, teslim ve geri çağırma zamanlaması |
+| `InteractionManager` | Kapı yakınlığı, araca geçiş, güvenli iniş ve teslim onayı |
+| `EconomyManager` | Yapılandırılabilir bakiye ve tutar, müşteri kimliğine göre tek ödeme |
+| `UIManager` | Başlangıç ve duraklatma menüsü, grafik ayarları, HUD ve durum bildirimleri |
+
+`DesktopInput`, `GameInput` arayüzünü uygular. İleride bir gamepad veya dokunmatik giriş kaynağı, hareket ve araç denetleyicilerinin tuşları doğrudan okumasına gerek kalmadan eklenebilir. Tarayıcı imleç kilidini açamazsa sol tuşla sürükleme bakışı yönetir.
+
+## Saha ve fizik
+
+Saha yatay XZ düzlemindedir. Bir dünya birimi bir metredir ve Y yukarıdır. Kuzey `-Z` yönüdür. Saha sınırları, araç geometrisi ve park koordinatları `src/config.ts` içindedir. Araçların kutuları gerçek model genişliği ve uzunluğuna, dingil aralığı ve tekerlek yarıçapı ise dönüştürülmüş GLB tekerleklerine göre ayarlanır.
+
+Yürümede daire, araçlarda yönlü dikdörtgen, sabit engellerde kutu kullanılır. Düşük hızlar ve sabit simülasyon adımı hareketin geçerli konumlarda kalmasını sağlar. Otomatik müşteri sürüşü de aynı engel denetiminden geçer. Bariyer şeridinde araç veya yaya varsa açılmış kol kapanmayı bekler. Takip kamerası, hedef ile göz arasındaki ışını statik engellerin yerel eksenlerinde kısaltır.
+
+Mafia prototipinden kamera yönüne bağlı hareket hesabı, takip kamerası ışınının kutularla kesişimi ve yüzleri gruplayarak statik ağ üretme yaklaşımı uyarlandı. Bu sahada fizik, park alanında gereken hareketleri doğrudan modelleyen düzlemsel bir sistemle çalışır.
+
+## Müşteri akışı
+
+```mermaid
+stateDiagram-v2
+  [*] --> Geliş
+  Geliş --> TeslimAlma: Araç sarı alanda durur
+  TeslimAlma --> ParkEtme: Vale araca biner
+  ParkEtme --> ParkEdildi: Konum, açı ve duruş doğrulanır
+  ParkEdildi --> Geriİstendi: Bekleme süresi dolar
+  Geriİstendi --> Ayrılış: Teslim doğrulanır ve ödeme yapılır
+  Ayrılış --> [*]
+```
+
+İlk müşteri tam döngüyü öğretir. Sonraki müşteriler parkta bekleyen araçlar varken gelebilir. Her seferinde bir araç teslim şeridini kullanır. Hazır geri teslimler, şerit boşalınca yeni gelişlerden önce işlenir.
+
+Aracın zemin izdüşümünün dört köşesi park çizgilerinin içinde olmalı. Yön toleransı 13 derece, park için en yüksek hız 0,18 m/s ve onay süresi 0,55 saniyedir. İki yönde de park edilebilir. Vale başka bir boş yere park ederse eski rezervasyon aynı işlemde açılır. Dolu yer, araç çizgilerin dışına tamamen çıktığında boşalır. Başarılı dönüşte `E`, güvenli inişle birlikte teslimi onaylar. Müşteri kimliği için ödeme kaydı tutulur.
+
+## Grafik ayarları
+
+| Seviye | İç çözünürlük | Varsayılan gölge | Küçük bitki ayrıntıları |
+| --- | --- | --- | --- |
+| Düşük | %72 | Kapalı | Kapalı |
+| Orta | %88 | 1 bölge, 1024, PCF3 | Açık |
+| Yüksek | %100 | 2 bölge, 2048, PCF5 | Açık |
+
+Gölge seviyesi ayrıca değiştirilebilir. Ayarlar tarayıcıda saklanır. Statik yol, çizgi ve mimari ağları malzemeye göre birleştirilir. Modeller ortak ağ ve malzemeleri paylaşır. Müşteri araçları yeniden kullanılır. Çevre ışığı atlası yalnızca yükleme sırasında hazırlanır.

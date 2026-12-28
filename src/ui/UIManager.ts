@@ -1,0 +1,242 @@
+import { graphicsPresets, type GraphicsQuality, type ShadowQuality } from '../config.ts';
+import { clamp } from '../math.ts';
+import type { ParkingManager } from '../parking/ParkingManager.ts';
+import type { VehicleController } from '../vehicles/VehicleController.ts';
+
+export interface GraphicsSettings { quality: GraphicsQuality; shadows: ShadowQuality }
+type Menu = 'intro' | 'pause' | 'play';
+type Toast = 'ok' | 'paid' | 'notice';
+
+function get<T extends HTMLElement = HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+function write(element: HTMLElement, value: string): void {
+  if (element.textContent !== value) element.textContent = value;
+}
+
+const formatter = new Intl.NumberFormat('tr-TR');
+const settingsKey = 'parking-empire-graphics-v1';
+
+function readSettings(): GraphicsSettings {
+  const fallback: GraphicsSettings = { quality: 'high', shadows: 'high' };
+  try {
+    const value = JSON.parse(localStorage.getItem(settingsKey) ?? 'null');
+    if (!value || !['low', 'medium', 'high'].includes(value.quality) || !['off', 'soft', 'high'].includes(value.shadows)) return fallback;
+    return { quality: value.quality, shadows: value.shadows };
+  } catch {
+    return fallback;
+  }
+}
+
+export class UIManager {
+  readonly canvas = get<HTMLCanvasElement>('viewport');
+  readonly settings = readSettings();
+  private readonly front = get('front');
+  private readonly hud = get('hud');
+  private readonly dialog = get('dialog');
+  private readonly graphics = get('graphics');
+  private readonly loading = get('loading');
+  private readonly loadText = get('loading-text');
+  private readonly bar = get('loading-progress');
+  private readonly dialogTitle = get('dialog-title');
+  private readonly pauseActions = get('pause-actions');
+  private readonly balance = get('balance');
+  private readonly occupied = get('occupied');
+  private readonly total = get('total');
+  private readonly tiles: HTMLElement[] = [];
+  private readonly missionLabel = get('mission-label');
+  private readonly missionTitle = get('mission-title');
+  private readonly missionText = get('mission-text');
+  private readonly prompt = get('prompt');
+  private readonly promptText = get('prompt-text');
+  private readonly marker = get('objective');
+  private readonly markerText = get('objective-text');
+  private readonly crosshair = get('crosshair');
+  private readonly toast = get('toast');
+  private readonly toastIcon = get('toast-icon');
+  private readonly toastTitle = get('toast-title');
+  private readonly toastText = get('toast-text');
+  private readonly vehicleHud = get('vehicle-hud');
+  private readonly speed = get('speed');
+  private readonly gear = get('gear');
+  private readonly speedFill = get('speed-fill');
+  private readonly qualityButtons = Array.from(get('qualities').querySelectorAll('button'));
+  private readonly shadowButtons = Array.from(get('shadows').querySelectorAll('button'));
+  private lastSpeed = -1;
+  private lastBalance = -1;
+  private toastUntil = 0;
+  private menu: Menu = 'intro';
+
+  constructor() {
+    get('retry').addEventListener('click', () => location.reload());
+  }
+
+  connect(start: () => void, resume: () => void, changeGraphics: () => void): void {
+    get('start').addEventListener('click', start);
+    get('resume').addEventListener('click', resume);
+    get('menu-settings').addEventListener('click', () => this.openGraphics());
+    get('pause-settings').addEventListener('click', () => this.openGraphics());
+    get('settings-back').addEventListener('click', () => this.closeGraphics());
+    for (const button of this.qualityButtons) {
+      button.addEventListener('click', () => {
+        this.settings.quality = button.dataset.quality as GraphicsQuality;
+        this.settings.shadows = graphicsPresets[this.settings.quality].shadows;
+        this.saveSettings();
+        changeGraphics();
+      });
+    }
+    for (const button of this.shadowButtons) {
+      button.addEventListener('click', () => {
+        this.settings.shadows = button.dataset.shadow as ShadowQuality;
+        this.saveSettings();
+        changeGraphics();
+      });
+    }
+    this.dialog.addEventListener('keydown', event => {
+      if (event.code === 'Escape' && !this.graphics.hidden) this.closeGraphics();
+      if (event.code !== 'Tab') return;
+      const controls = this.dialog.querySelectorAll<HTMLButtonElement>(this.graphics.hidden ? '#pause-actions button' : '#graphics button');
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if ((event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    });
+    this.syncSettings();
+  }
+
+  createSlots(count: number): void {
+    write(this.total, `/ ${count}`);
+    const bar = get('stall-status');
+    for (let index = 0; index < count; index++) {
+      const tile = document.createElement('i');
+      bar.append(tile);
+      this.tiles.push(tile);
+    }
+  }
+
+  progress(fraction: number, status: string): void {
+    this.bar.style.transform = `scaleX(${fraction.toFixed(3)})`;
+    write(this.loadText, status);
+  }
+
+  fail(message: string): void {
+    this.loading.hidden = false;
+    this.loading.setAttribute('role', 'alert');
+    this.dialog.hidden = true;
+    this.front.hidden = true;
+    this.hud.hidden = true;
+    this.bar.parentElement!.hidden = true;
+    write(this.loadText, message);
+    get('retry').hidden = false;
+  }
+
+  show(menu: Menu): void {
+    this.menu = menu;
+    this.loading.hidden = true;
+    this.front.hidden = menu !== 'intro';
+    this.front.inert = false;
+    this.hud.hidden = menu !== 'play';
+    this.graphics.hidden = true;
+    this.dialog.hidden = menu !== 'pause';
+    this.pauseActions.hidden = menu !== 'pause';
+    if (menu === 'pause') {
+      write(this.dialogTitle, 'Duraklatıldı');
+      get('resume').focus();
+    }
+  }
+
+  economy(money: number, parking: ParkingManager): void {
+    if (money !== this.lastBalance) {
+      this.lastBalance = money;
+      write(this.balance, formatter.format(money));
+    }
+    write(this.occupied, String(parking.occupied));
+    for (let index = 0; index < this.tiles.length; index++) {
+      const state = parking.bays[index].state;
+      if (this.tiles[index].dataset.state !== state) this.tiles[index].dataset.state = state;
+    }
+  }
+
+  mission(label: string, title: string, description: string): void {
+    write(this.missionLabel, label);
+    write(this.missionTitle, title);
+    write(this.missionText, description);
+  }
+
+  interaction(text: string, driving: boolean): void {
+    this.prompt.hidden = !text;
+    write(this.promptText, text);
+    this.crosshair.hidden = driving;
+  }
+
+  vehicle(vehicle: VehicleController | null): void {
+    this.vehicleHud.hidden = !vehicle;
+    if (!vehicle) return;
+    const speed = Math.round(Math.abs(vehicle.speed * 3.6));
+    if (speed !== this.lastSpeed) {
+      this.lastSpeed = speed;
+      write(this.speed, String(speed).padStart(2, '0'));
+      this.speedFill.style.transform = `scaleX(${clamp(speed / (vehicle.spec.maxSpeed * 3.6), 0, 1)})`;
+    }
+    write(this.gear, vehicle.speed < -0.1 ? 'R' : vehicle.speed > 0.1 ? 'D' : 'N');
+  }
+
+  mark(label: string, x = 0, y = 0, visible = false): void {
+    this.marker.hidden = !label;
+    if (!label) return;
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    const side = x < width / 2 ? 'left' : 'right';
+    const lx = visible ? x : clamp(x, side === 'left' ? 64 : width / 2, side === 'left' ? width / 2 : width - 64);
+    const ly = visible ? y : clamp(y, Math.min(186, height * 0.45), height - 110);
+    if (!visible && lx === x) {
+      this.marker.hidden = true;
+      return;
+    }
+    this.marker.dataset.edge = String(!visible);
+    this.marker.dataset.side = visible ? '' : side;
+    this.marker.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0) translate(-50%,-50%)`;
+    write(this.markerText, label);
+  }
+
+  flash(kind: Toast, title: string, text = ''): void {
+    this.toast.dataset.kind = kind;
+    write(this.toastIcon, kind === 'ok' ? '✓' : kind === 'paid' ? '+' : '•');
+    write(this.toastTitle, title);
+    write(this.toastText, text);
+    this.toastUntil = performance.now() + (kind === 'notice' ? 2100 : 3400);
+    this.toast.hidden = false;
+  }
+
+  expireToast(now: number): void {
+    if (!this.toast.hidden && now >= this.toastUntil) this.toast.hidden = true;
+  }
+
+  private openGraphics(): void {
+    this.front.inert = true;
+    this.dialog.hidden = false;
+    this.graphics.hidden = false;
+    this.pauseActions.hidden = true;
+    write(this.dialogTitle, 'Grafik ayarları');
+    (this.qualityButtons.find(button => button.dataset.quality === this.settings.quality) ?? this.qualityButtons[0]).focus();
+  }
+
+  private closeGraphics(): void {
+    this.show(this.menu);
+    if (this.menu === 'intro') get('menu-settings').focus();
+    else get('pause-settings').focus();
+  }
+
+  private saveSettings(): void {
+    try { localStorage.setItem(settingsKey, JSON.stringify(this.settings)); } catch { /* The active setting still applies. */ }
+    this.syncSettings();
+  }
+
+  private syncSettings(): void {
+    for (const button of this.qualityButtons) button.setAttribute('aria-pressed', String(button.dataset.quality === this.settings.quality));
+    for (const button of this.shadowButtons) button.setAttribute('aria-pressed', String(button.dataset.shadow === this.settings.shadows));
+  }
+}
