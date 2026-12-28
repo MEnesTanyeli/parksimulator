@@ -161,6 +161,7 @@ export function createPalette(device: GraphicsDevice) {
     accent: color('Taxi yellow', '#ebad40'),
     amberDark: color('Dark safety yellow', '#a96a23'),
     amberPale: color('Faded amber marking', '#c9a458'),
+    returnPaint: color('Blue return lane paint', '#75c1d4'),
     edge: color('Charcoal powder coat', '#2b3434', 0.37),
     teal: color('Deep petroleum blue', '#234448', 0.39),
     frame: color('Joinery', '#192b2d', 0.47),

@@ -1,5 +1,6 @@
 import { Vec3 } from 'playcanvas';
 import type { CustomerManager } from '../customers/CustomerManager.ts';
+import { departureRoute } from '../customers/Route.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
 import type { WorldManager } from '../world/WorldManager.ts';
 import type { CameraController } from './CameraController.ts';
@@ -63,12 +64,14 @@ export class InteractionManager {
     const { box, spec } = vehicle;
     const width = box.halfWidth + this.player.radius + 0.125;
     const length = box.halfLength + this.player.radius + 0.18;
+    const departure = this.customers.canHandoff(vehicle) ? departureRoute(vehicle) : null;
     const options = [[-width, spec.doorZ], [width, spec.doorZ], [0, length], [0, -length]];
     for (const [side, along] of options) {
       const x = box.x + side * box.cos + along * box.sin;
       const z = box.z - side * box.sin + along * box.cos;
       if (this.world.collisions.blocksPerson(x, z, this.player.radius + 0.04, box)) continue;
-      this.customers.handoff(vehicle);
+      if (departure?.passesNear(box, x, z, this.player.radius)) continue;
+      if (departure) this.customers.handoff(vehicle, departure);
       vehicle.stop();
       this.player.moveTo(x, z);
       this.camera.exit(vehicle.yaw);

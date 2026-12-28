@@ -5,7 +5,7 @@ import type { PlayerController } from '../player/PlayerController.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
 import type { VehicleManager } from '../vehicles/VehicleManager.ts';
 import type { EconomyManager } from './EconomyManager.ts';
-import { arrivalRoute, departureRoute, type Route, type RoutePose } from './Route.ts';
+import { arrivalRoute, type Route, type RoutePose } from './Route.ts';
 
 export type JobPhase = 'arriving' | 'dropoff' | 'parking' | 'parked' | 'pickup' | 'departing';
 
@@ -13,14 +13,13 @@ export interface CustomerJob {
   readonly id: number;
   readonly vehicle: VehicleController;
   phase: JobPhase;
-  bay: ParkingBay;
+  bay: ParkingBay | null;
   readyAt: number;
   candidate?: ParkingBay;
   fit?: Fit;
   heldFor: number;
   route?: Route;
   routeDistance: number;
-  useEntry: boolean;
 }
 
 export type CustomerEvent =
@@ -46,13 +45,13 @@ export class CustomerManager {
 
   get entryRequested(): boolean {
     const job = this.current;
-    return !!job && job.useEntry && (job.phase === 'arriving' || job.phase === 'departing')
+    return !!job && job.phase === 'arriving'
       && Math.abs(job.vehicle.z - layout.entry.z) < 5.4 && Math.abs(job.vehicle.x - layout.entry.x) < 4.6;
   }
 
   get exitRequested(): boolean {
     const job = this.current;
-    return !!job && !job.useEntry && job.phase === 'departing'
+    return !!job && job.phase === 'departing' && job.vehicle.box.cos < -0.06
       && Math.abs(job.vehicle.z - layout.exit.z) < 5.4 && Math.abs(job.vehicle.x - layout.exit.x) < 4.6;
   }
 
@@ -70,16 +69,15 @@ export class CustomerManager {
   }
 
   canHandoff(vehicle: VehicleController): boolean {
-    return this.current?.vehicle === vehicle && this.current.phase === 'pickup' && fitInBay(vehicle, layout.handoff) === 'aligned';
+    return this.current?.vehicle === vehicle && this.current.phase === 'pickup' && fitInBay(vehicle, layout.returnBay) === 'aligned';
   }
 
-  handoff(vehicle: VehicleController): void {
-    if (!this.canHandoff(vehicle) || !this.current) return;
+  handoff(vehicle: VehicleController, departure: Route): void {
     const job = this.current;
+    if (!job?.bay || !this.canHandoff(vehicle)) return;
     job.phase = 'departing';
-    job.route = departureRoute(vehicle);
+    job.route = departure;
     job.routeDistance = 0;
-    job.useEntry = Math.cos(vehicle.yaw) < 0;
     this.parking.release(job.id, job.bay);
     const amount = this.economy.payDelivery(job.id);
     if (amount > 0) this.notify({ type: 'paid', amount });
@@ -95,32 +93,29 @@ export class CustomerManager {
       this.moveCustomer(job, dt, player);
     } else if (job.phase === 'parking') {
       this.checkPark(job, dt);
-    } else if (job.phase === 'pickup') {
+    } else if (job.phase === 'pickup' && job.bay) {
       this.parking.releaseWhenClear(job.id, job.vehicle, job.bay);
-      job.fit = fitInBay(job.vehicle, layout.handoff);
     }
   }
 
   private pickNext(driven: VehicleController | null): void {
     const waiting = this.jobs.find(job => job.phase === 'parked' && job.vehicle !== driven && job.readyAt <= this.clock);
-    if (waiting) {
+    if (waiting?.bay) {
       waiting.phase = 'pickup';
       waiting.fit = undefined;
       this.current = waiting;
       this.notify({ type: 'pickup', bay: waiting.bay.id });
       return;
     }
-    if (this.clock < this.nextArrival) return;
+    if (this.clock < this.nextArrival || !this.parking.hasFreeBay) return;
 
     const vehicle = this.vehicles.available(this.nextId - 1);
     if (!vehicle) return;
-    const bay = this.parking.reserve(this.nextId);
-    if (!bay) return;
     this.incoming.sample(0, this.desiredPose);
     vehicle.activate(this.desiredPose.x, this.desiredPose.z, this.desiredPose.yaw);
     this.current = {
-      id: this.nextId++, vehicle, phase: 'arriving', bay,
-      readyAt: 0, heldFor: 0, route: this.incoming, routeDistance: 0, useEntry: true,
+      id: this.nextId++, vehicle, phase: 'arriving', bay: null,
+      readyAt: 0, heldFor: 0, route: this.incoming, routeDistance: 0,
     };
     this.jobs.push(this.current);
   }
@@ -153,7 +148,7 @@ export class CustomerManager {
   }
 
   private checkPark(job: CustomerJob, dt: number): void {
-    const bay = this.parking.nearest(job.vehicle, job.id);
+    const bay = this.parking.nearest(job.vehicle);
     const fit = bay ? fitInBay(job.vehicle, bay) : undefined;
     if (job.candidate !== bay || fit !== 'aligned') job.heldFor = 0;
     job.candidate = bay;

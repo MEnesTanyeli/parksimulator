@@ -135,7 +135,7 @@ export class GameCore {
     const { current } = this.customers;
     const { driving } = this.interaction;
     if (driving && !this.customers.canDrive(driving)) {
-      this.ui.mission('PARK TAMAMLANDI', 'Park tamamlandı', 'Vale görevine dönmek için araçtan in.');
+      this.ui.mission('VALE GÖREVİ', 'Park tamamlandı', 'Vale görevine dönmek için araçtan in.');
       return;
     }
     if (!current) {
@@ -145,18 +145,17 @@ export class GameCore {
         const suffix = seconds ? ` · ${seconds} sn` : '';
         this.ui.mission(`MÜŞTERİ ${bayName(waiting.id)}${suffix}`, 'Müşteri bekleniyor', 'Aracın geri istenmesini bekle.');
       } else {
-        this.ui.mission('VALE GÖREVİ', 'Müşteri bekleniyor', 'Gelen araç teslim alanında duracak.');
+        this.ui.mission('VALE GÖREVİ', 'Müşteri bekleniyor', 'Gelen araç girişteki sarı alanda duracak.');
       }
       return;
     }
 
     const label = `MÜŞTERİ ${bayName(current.id)} · ${current.vehicle.spec.label.toLocaleUpperCase('tr-TR')}`;
-    const bay = bayName(current.bay.id);
     switch (current.phase) {
-      case 'arriving': this.ui.mission(label, 'Müşteri yolda', 'Teslim şeridini açık tut.'); break;
-      case 'dropoff': this.ui.mission(label, 'Aracı teslim al', 'Aracın yan kapısına yaklaş.'); break;
+      case 'arriving': this.ui.mission(label, 'Müşteri yolda', 'Giriş şeridini açık tut.'); break;
+      case 'dropoff': this.ui.mission(label, 'Aracı teslim al', 'Sarı alandaki aracın yan kapısına yaklaş.'); break;
       case 'parking': {
-        let help = `Önerilen yer ${bay}. Çizgilerin içinde dur.`;
+        let help = 'Boş bir park yerine gir ve çizgilerin içinde dur.';
         if (current.fit === 'angle' && Math.abs(current.vehicle.speed) < 0.7) help = 'Aracı park çizgilerine paralel hizala.';
         else if (current.fit === 'outside' && Math.abs(current.vehicle.speed) < 0.7) help = 'Aracı çizgilerin içine al.';
         else if (current.fit === 'moving' && Math.abs(current.vehicle.speed) < 1.6) help = 'Parkı onaylamak için tamamen dur.';
@@ -164,8 +163,8 @@ export class GameCore {
         break;
       }
       case 'pickup':
-        if (driving) this.ui.mission(label, 'Aracı geri teslim et', 'Sarı alanda çizgilere paralel dur ve E tuşuna bas.');
-        else this.ui.mission(label, 'Müşteri aracını istiyor', `${bay} numaralı yerdeki araca git.`);
+        if (driving) this.ui.mission(label, 'Aracı geri teslim et', 'Çıkıştaki mavi alanda çizgilere paralel dur ve E tuşuna bas.');
+        else if (current.bay) this.ui.mission(label, 'Müşteri aracını istiyor', `${bayName(current.bay.id)} numaralı yerdeki araca git.`);
         break;
       case 'departing': this.ui.mission(label, 'Müşteri ayrılıyor', 'Teslim tamamlandı.'); break;
     }
@@ -178,21 +177,19 @@ export class GameCore {
       this.ui.mark('');
       return;
     }
+    const returning = current.phase === 'pickup' && driving !== null;
     let label = '';
     const { vehicle } = current;
     if (current.phase === 'dropoff' || ((current.phase === 'pickup' || current.phase === 'parking') && !driving)) {
       this.markerPosition.set(vehicle.x, vehicle.spec.height + 0.42, vehicle.z);
-      label = current.phase === 'pickup' ? `PARK ${bayName(current.bay.id)}` : 'MÜŞTERİ ARACI';
-    } else if (current.phase === 'parking' && driving) {
-      this.markerPosition.set(current.bay.x, 0.36, current.bay.z);
-      label = `PARK ${bayName(current.bay.id)}`;
-    } else if (current.phase === 'pickup' && driving && !this.customers.canHandoff(vehicle)) {
-      this.markerPosition.set(layout.handoff.x, 0.45, layout.handoff.z);
-      label = 'TESLİM ALANI';
+      label = 'MÜŞTERİ ARACI';
+    } else if (returning && !this.customers.canHandoff(vehicle)) {
+      this.markerPosition.set(layout.returnBay.x, 0.45, layout.returnBay.z);
+      label = 'GERİ TESLİM';
     }
     if (label) {
       const visible = this.camera.project(this.markerPosition);
-      this.ui.mark(label, this.camera.screenPoint.x, this.camera.screenPoint.y, visible);
+      this.ui.mark(label, this.camera.screenPoint.x, this.camera.screenPoint.y, visible, returning);
     } else this.ui.mark('');
   }
 
@@ -228,7 +225,7 @@ export class GameCore {
       bays: this.parking.bays.map(({ id, state, customer }) => ({ id, state, customer })),
       task: this.customers.current?.phase ?? null,
       gates: { entry: this.world.lot.entry.open, exit: this.world.lot.exit.open },
-      jobs: this.customers.jobs.map(job => ({ id: job.id, phase: job.phase, bay: job.bay.id,
+      jobs: this.customers.jobs.map(job => ({ id: job.id, phase: job.phase, bay: job.bay?.id ?? null,
         vehicle: job.vehicle.id, fit: job.fit, readyAt: job.readyAt })),
       vehicles: this.vehicles.all.filter(vehicle => vehicle.active).map(vehicle => ({ id: vehicle.id,
         asset: vehicle.spec.asset, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw, speed: vehicle.speed })),

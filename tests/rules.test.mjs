@@ -27,20 +27,18 @@ test('all three vehicles must fit between the lines and stop parallel to the bay
   }
 });
 
-test('reservations and occupation protect each other, and moving to an empty bay releases the reservation', () => {
+test('any empty bay can be selected and an occupied bay stays with its customer until clear', () => {
   const parking = new ParkingManager();
-  const reserved = parking.reserve(11);
-  const other = parking.reserve(12);
-  const free = parking.bays[3];
-  const vehicle = { box: createBox(other.x, other.z, 0.95, 2.2), speed: 0 };
-  assert.equal(reserved.state, 'reserved');
-  assert.equal(parking.park(11, vehicle, other), false);
-  setBoxPose(vehicle.box, free.x, free.z, 0);
+  const [other, , , free] = parking.bays;
+  const vehicle = { box: createBox(free.x, free.z, 0.95, 2.2), speed: 0 };
+  assert.equal(parking.nearest(vehicle), free);
   assert.equal(parking.park(11, vehicle, free), true);
   assert.equal(parking.occupied, 1);
-  assert.equal(reserved.state, 'empty');
-  assert.equal(other.state, 'reserved');
+  assert.equal(parking.nearest(vehicle), undefined);
   assert.equal(parking.park(12, vehicle, free), false);
+  setBoxPose(vehicle.box, other.x, other.z, 0);
+  assert.equal(parking.park(11, vehicle, other), false);
+  setBoxPose(vehicle.box, free.x, free.z, 0);
   parking.releaseWhenClear(11, vehicle, free);
   assert.equal(free.state, 'occupied');
   setBoxPose(vehicle.box, free.x, free.z + 6, 0);
@@ -49,12 +47,15 @@ test('reservations and occupation protect each other, and moving to an empty bay
   assert.equal(parking.occupied, 0);
 });
 
-test('all six bays can be reserved independently', () => {
+test('all six bays can be occupied independently', () => {
   const parking = new ParkingManager();
-  const reserved = new Set();
-  for (let id = 1; id <= 6; id++) reserved.add(parking.reserve(id).id);
-  assert.equal(reserved.size, 6);
-  assert.equal(parking.reserve(7), undefined);
+  for (const bay of parking.bays) {
+    assert.equal(parking.hasFreeBay, true);
+    const vehicle = { box: createBox(bay.x, bay.z, 0.95, 2.2), speed: 0 };
+    assert.equal(parking.park(bay.id, vehicle, bay), true);
+  }
+  assert.equal(parking.occupied, 6);
+  assert.equal(parking.hasFreeBay, false);
 });
 
 test('box and player-circle collisions respect rotation and barriers', () => {
@@ -73,21 +74,53 @@ test('box and player-circle collisions respect rotation and barriers', () => {
   assert.equal(overlapsBox(car, rotated), false);
 });
 
-test('arrival and both delivery orientations have continuous entrances and exits', () => {
+test('the intake box fits an incoming car but does not accept the return', () => {
+  const vehicle = { box: createBox(layout.intake.x, layout.intake.z, 0.95, 2.2), speed: 0 };
+  assert.equal(fitInBay(vehicle, layout.intake), 'aligned');
+  assert.equal(fitInBay(vehicle, layout.returnBay), 'outside');
+  setBoxPose(vehicle.box, layout.returnBay.x, layout.returnBay.z, Math.PI);
+  assert.equal(fitInBay(vehicle, layout.returnBay), 'aligned');
+});
+
+test('arrivals cross the entry and both return orientations cross the exit', () => {
   const pose = { x: 0, z: 0, yaw: 0 };
+  function crossesGate(route, gate, southbound) {
+    for (let distance = 0; distance <= route.length; distance += 0.06) {
+      route.sample(distance, pose);
+      if (Math.abs(pose.z - gate.z) < 0.05) {
+        assert.ok(Math.abs(pose.x - gate.x) < 0.25);
+        assert.equal(Math.cos(pose.yaw) < 0, southbound);
+        return;
+      }
+    }
+    assert.fail('Route did not cross the gate');
+  }
+
   const arrival = arrivalRoute();
+  crossesGate(arrival, layout.entry, false);
   arrival.sample(arrival.length, pose);
-  assert.deepEqual(pose, { x: layout.handoff.x, z: layout.handoff.z, yaw: 0 });
+  assert.deepEqual(pose, { x: layout.intake.x, z: layout.intake.z, yaw: 0 });
   for (const yaw of [0, Math.PI]) {
-    const departure = departureRoute({ get x() { return layout.handoff.x + 0.08; }, get z() { return layout.handoff.z; }, get yaw() { return yaw; } });
+    const departure = departureRoute({ get x() { return layout.returnBay.x + 0.08; }, get z() { return layout.returnBay.z; }, get yaw() { return yaw; } });
     departure.sample(0, pose);
-    assert.deepEqual(pose, { x: layout.handoff.x + 0.08, z: layout.handoff.z, yaw });
+    assert.deepEqual(pose, { x: layout.returnBay.x + 0.08, z: layout.returnBay.z, yaw });
     assert.ok(Number.isFinite(departure.length));
+    crossesGate(departure, layout.exit, true);
     departure.sample(departure.length, pose);
     assert.equal(pose.x, 40);
     assert.equal(pose.z, layout.road.farLane);
-    pose.z = layout.handoff.z;
   }
+});
+
+test('departure identifies when an otherwise clear door is in the outgoing car’s path', () => {
+  const spec = vehicleSpecs[0];
+  const body = createBox(-0.23, 7.35, spec.halfWidth, spec.halfLength, Math.PI - 0.08);
+  const route = departureRoute(body);
+  const radius = 0.31;
+  const width = body.halfWidth + radius + 0.125;
+  const door = side => [body.x + side * body.cos + spec.doorZ * body.sin, body.z - side * body.sin + spec.doorZ * body.cos];
+  assert.equal(route.passesNear(body, ...door(-width), radius), true);
+  assert.equal(route.passesNear(body, ...door(width), radius), false);
 });
 
 test('a delivery pays exactly once for each customer ID', () => {

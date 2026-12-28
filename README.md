@@ -25,9 +25,9 @@ npm run dev
 | `E` | Yakındaki araç kapısından bin | Durduğunda in veya aracı teslim et |
 | `Esc` | Duraklat | Duraklat |
 
-1. Müşteri sarı teslim alanında durduğunda bir yan kapıya yaklaş ve `E` ile bin.
-2. Önerilen yere veya başka bir boş yere gir. Aracı çizgilerin içinde, paralel ve kısa süre hareketsiz tut. Park onayı gelince in.
-3. Geri çağırma bildiriminde aynı araca dön. Teslim alanında çizgilere paralel dur ve `E` ile teslim et. Ücret aracın müşteriye geri verilmesiyle kazanılır.
+1. Müşteri girişteki sarı araç alma alanında durduğunda bir yan kapıya yaklaş ve `E` ile bin.
+2. Üstteki doluluk göstergesine bakıp boş bir park yeri seç. Aracı çizgilerin içinde, paralel ve kısa süre hareketsiz tut. Park onayı gelince in.
+3. Geri çağırma bildiriminde aynı aracı çıkış tarafındaki mavi geri teslim alanına götür. Çizgilere paralel dur ve `E` ile teslim et. Ücret eklendiğinde müşteri aracı çıkış bariyerinden sürerek ayrılır.
 
 Grafik ve gölge kalitesini ana menüden veya duraklatma menüsünden değiştirebilirsin. Ücret, bekleme süresi ve park toleransları `src/config.ts` içinde tanımlı.
 
@@ -41,7 +41,7 @@ npm run test:browser
 
 Tarayıcı testi makinede kurulu Chrome’u açar ve üretim çıktısını gerçek WebGL2 bağlamında oynatır. Edge kullanmak için `PARKING_BROWSER_CHANNEL` ortam değişkenini `msedge` olarak ayarla. Test raporu ve 1920 × 1080 ekran görüntüleri `.test-output/` klasörüne yazılır.
 
-Doğrulama hareket ve bakışı, yaya ve araç çarpışmalarını, üç aracın sürüşünü, doğru ve yanlış parkı, duraklatmayı ve müşterinin geri teslimden sonra ayrılmasını kapsar. İlk teslimde 50 oyun parası eklendi. Tekrarlanan etkileşim bakiyeyi değiştirmedi.
+Doğrulama hareket ve bakışı, yaya ve araç çarpışmalarını, üç aracın sürüşünü, doğru ve yanlış parkı, duraklatmayı ve ayrı giriş ve çıkış akışını kapsar. Sarı araç alma alanında geri teslim kabul edilmedi. Mavi geri teslim alanındaki işlem 50 oyun parası kazandırdı ve müşteri çıkış bariyerini kullandı. Tekrarlanan etkileşim bakiyeyi değiştirmedi.
 
 GTX 1050 Ti ve Ryzen 5 2600 üzerinde, Chrome ve WebGL2 ile 1920 × 1080 yüksek ayarda yapılan 6 saniyelik takip kamerası ölçümü yaklaşık 75 FPS verdi. Kare sürelerinin %95’i 13,4 ms veya altında kaldı. Ana JavaScript paketi yaklaşık 346 kB gzip boyutunda. Vite bu paket için parça boyutu uyarısı veriyor.
 

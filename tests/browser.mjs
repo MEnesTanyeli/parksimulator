@@ -181,7 +181,8 @@ try {
     assert.equal(arrival.occupied, 0);
     assert.equal(taskVehicle(arrival).asset, 'sedan');
     assert.deepEqual([taskVehicle(arrival).x, taskVehicle(arrival).z], [8, 6.65]);
-    assert.equal(arrival.bays[5].state, 'reserved');
+    assert.ok(arrival.bays.every(bay => bay.state === 'empty'));
+    assert.equal(arrival.jobs[0].bay, null);
     const sedan = taskVehicle(arrival);
     await walkTo(4.15, sedan.z - 1.25);
     const view = await state();
@@ -195,6 +196,8 @@ try {
     const body = await forSeconds(['w'], 1.02);
     assert.ok(body.near && body.player.x > 6.45 && body.player.x < 6.78, `Araç gövdesi çarpışması: ${body.player.x}`);
     await enter();
+    await page.locator('#mission-text').getByText('Boş bir park yerine gir ve çizgilerin içinde dur.').waitFor();
+    await page.locator('#objective').waitFor({ state: 'hidden' });
     passed('Sedan müşterisi geldi, gövde çarpışması çalıştı ve E ile araç teslim alındı');
 
     await held(['w'], s => active(s).z < -2.37, 'Sedan ileri hareket etmeli');
@@ -263,11 +266,34 @@ try {
       assert.ok(report.cameraMotion.frames >= 16 && report.cameraMotion.travelErrorP95 < 0.015, JSON.stringify(report.cameraMotion));
       assert.ok(report.cameraMotion.gapSpan < 0.025, JSON.stringify(report.cameraMotion));
       passed('Sabit hızda araç ve takip kamerası kareler arasında akıcı ilerledi');
-      await until('Geri vitesle teslim alanına dönülmeli', s => active(s).z >= 6.12, 8500);
+      await until('Geri vitesle girişteki sarı alana dönülmeli', s => active(s).z >= 6.12, 8500);
     } finally {
       await page.keyboard.up('s');
     }
     await brake();
+    await page.locator('#prompt-text').getByText('Araçtan in', { exact: true }).waitFor();
+    await page.keyboard.press('e');
+    const rejected = await until('Giriş alanında E yalnızca araçtan indirmeli', s => s.driving === null && s.task === 'pickup');
+    assert.equal(rejected.money, 0);
+    await enter();
+
+    // Make a low-speed U-turn from the intake lane into the adjacent return lane.
+    await page.keyboard.down('a');
+    try {
+      let turning = await state();
+      while (active(turning).yaw < 2.89) {
+        turning = await held(['w'], s => active(s).speed >= 6.03 || active(s).yaw >= 2.89, 'Araç çıkışa doğru dönmeli');
+        if (active(turning).yaw < 2.89) {
+          turning = await until('Dönüş hızı düşmeli', s => active(s).speed < 5.72 || active(s).yaw >= 2.89);
+        }
+      }
+    } finally {
+      await page.keyboard.up('a');
+    }
+    await brake();
+    const alignedReturn = await state();
+    const returnedCar = active(alignedReturn);
+    assert.ok(Math.abs(returnedCar.x + 1) < 0.8, JSON.stringify(returnedCar));
     await page.locator('#prompt-text').getByText('Aracı teslim et').waitFor();
     assert.equal((await state()).money, 0);
     await page.keyboard.press('e');
@@ -279,8 +305,12 @@ try {
     await screenshot('geri-teslim');
     for (let n = 0; n < 5; n++) await page.keyboard.press('e');
     assert.equal((await state()).money, 50);
-    await until('Müşteri çıkış bariyerinden ayrılmalı', s => !s.jobs.some(job => job.id === 1), 17000);
-    passed('Esc, geri çağırma, teslim, +50 ödeme, çift ödeme engeli ve ayrılış doğrulandı');
+    const crossing = await until('Müşteri çıkış bariyerini geçmeli', s => s.task === 'departing' && taskVehicle(s).z > 13.05);
+    assert.ok(Math.abs(taskVehicle(crossing).x + 1) < 0.4);
+    assert.equal(crossing.gates.exit, true);
+    assert.equal(crossing.gates.entry, false);
+    await until('Müşteri caddeden ayrılmalı', s => !s.jobs.some(job => job.id === 1), 17000);
+    passed('Girişte geri teslim reddedildi, çıkıştaki mavi alanda +50 ödendi ve araç çıkıştan ayrıldı');
 
     const suv = await until('İkinci müşteri SUV ile gelmeli', s => s.task === 'dropoff' && taskVehicle(s)?.asset === 'suv-luxury', 16000);
     await walkTo(6.18, taskVehicle(suv).z - 0.54);
@@ -292,7 +322,7 @@ try {
       await held(['w'], s => active(s).z < -7.22, 'SUV boş 06 alanına girmeli');
       await brake();
     }
-    await until('SUV başka boş alanda kabul edilmeli', s => s.bays[5].state === 'occupied' && s.bays[4].state === 'empty');
+    await until('SUV seçilen boş alanda kabul edilmeli', s => s.bays[5].state === 'occupied' && s.bays[4].state === 'empty');
     await page.keyboard.press('e');
     await until('SUV’dan inilmeli', s => !s.driving);
     await walkTo(5.25, -4.2);
@@ -305,7 +335,7 @@ try {
     assert.ok(active(contact).z > -3.5);
     await held(['s', 'd'], s => active(s).z > -1.3 && Math.abs(active(s).yaw) > 0.15, 'Minibüs geri giderken yön değiştirmeli');
     await brake();
-    passed('SUV ve minibüs sürüldü, boş yer değişimi ve araçlar arası çarpışma doğrulandı');
+    passed('SUV ve minibüs sürüldü, doluluk ve araçlar arası çarpışma doğrulandı');
 
     report.performance = await page.evaluate(async () => {
       const intervals = [];

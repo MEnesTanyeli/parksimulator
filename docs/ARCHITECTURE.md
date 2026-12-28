@@ -12,7 +12,7 @@
 | `CameraController` | Birinci şahıs bakış, araç takip kamerası, kamera çarpışması ve hedef işaretleri |
 | `VehicleManager` | Altı yeniden kullanılabilir araç, üç ayrı model ve sürüş profili |
 | `VehicleController` | Hızlanma, fren, geri vites, tekerlek ve direksiyon animasyonu, çarpışma |
-| `ParkingManager` | Altı yerin rezervasyonu, araç sınırlarının ve park hizasının denetimi |
+| `ParkingManager` | Altı yerin doluluk takibi, araç sınırlarının ve park hizasının denetimi |
 | `CustomerManager` | Müşteri rotaları, görev sırası, teslim ve geri çağırma zamanlaması |
 | `InteractionManager` | Kapı yakınlığı, araca geçiş, güvenli iniş ve teslim onayı |
 | `EconomyManager` | Yapılandırılabilir bakiye ve tutar, müşteri kimliğine göre tek ödeme |
@@ -33,17 +33,19 @@ Mafia prototipinden kamera yönüne bağlı hareket hesabı, takip kamerası ı�
 ```mermaid
 stateDiagram-v2
   [*] --> Geliş
-  Geliş --> TeslimAlma: Araç sarı alanda durur
+  Geliş --> TeslimAlma: Araç girişteki sarı alanda durur
   TeslimAlma --> ParkEtme: Vale araca biner
   ParkEtme --> ParkEdildi: Konum, açı ve duruş doğrulanır
   ParkEdildi --> Geriİstendi: Bekleme süresi dolar
-  Geriİstendi --> Ayrılış: Teslim doğrulanır ve ödeme yapılır
-  Ayrılış --> [*]
+  Geriİstendi --> Ayrılış: Çıkıştaki mavi alanda teslim ve ödeme
+  Ayrılış --> [*]: Araç çıkış bariyerini geçer
 ```
 
-İlk müşteri tam döngüyü öğretir. Sonraki müşteriler parkta bekleyen araçlar varken gelebilir. Her seferinde bir araç teslim şeridini kullanır. Hazır geri teslimler, şerit boşalınca yeni gelişlerden önce işlenir.
+İlk müşteri tam döngüyü öğretir. Otoparkta boş yer varsa, sonraki müşteriler parkta bekleyen araçlar varken gelebilir. Aynı anda bir vale görevi yürütülür. Hazır geri teslimler yeni gelişlerden önce işlenir.
 
-Aracın zemin izdüşümünün dört köşesi park çizgilerinin içinde olmalı. Yön toleransı 13 derece, park için en yüksek hız 0,18 m/s ve onay süresi 0,55 saniyedir. İki yönde de park edilebilir. Vale başka bir boş yere park ederse eski rezervasyon aynı işlemde açılır. Dolu yer, araç çizgilerin dışına tamamen çıktığında boşalır. Başarılı dönüşte `E`, güvenli inişle birlikte teslimi onaylar. Müşteri kimliği için ödeme kaydı tutulur.
+Vale boş park yerini seçer. Aracın zemin izdüşümünün dört köşesi park çizgilerinin içinde olmalı. Yön toleransı 13 derece, park için en yüksek hız 0,18 m/s ve onay süresi 0,55 saniyedir. İki yönde de park edilebilir. Dolu yer, araç çizgilerin dışına tamamen çıktığında boşalır.
+
+Çıkışın önündeki mavi alanda doğru hizalanmış araç, `E` ile güvenli iniş sırasında müşteriye bırakılır. Güvenli iniş, ayrılan aracın izleyeceği yolu hesaba katar. Otopark içine dönük araçlar sol manevra alanından dolaşarak çıkış şeridine girer. Müşteri kimliği için ödeme kaydı tutulur.
 
 ## Grafik ayarları
 

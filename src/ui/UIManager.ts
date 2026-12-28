@@ -184,7 +184,7 @@ export class UIManager {
     write(this.gear, vehicle.speed < -0.1 ? 'R' : vehicle.speed > 0.1 ? 'D' : 'N');
   }
 
-  mark(label: string, x = 0, y = 0, visible = false): void {
+  mark(label: string, x = 0, y = 0, visible = false, returning = false): void {
     this.marker.hidden = !label;
     if (!label) return;
     const width = this.canvas.clientWidth;
@@ -198,6 +198,7 @@ export class UIManager {
     }
     this.marker.dataset.edge = String(!visible);
     this.marker.dataset.side = visible ? '' : side;
+    this.marker.classList.toggle('return-objective', returning);
     this.marker.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0) translate(-50%,-50%)`;
     write(this.markerText, label);
   }

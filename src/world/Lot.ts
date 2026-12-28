@@ -1,7 +1,7 @@
 import { Entity, type GraphicsDevice, type StandardMaterial } from 'playcanvas';
 import { layout } from '../config.ts';
-import { approach, createBox, overlapsBox, overlapsCircle } from '../math.ts';
-import type { BayState, ParkingManager } from '../parking/ParkingManager.ts';
+import { approach, createBox, overlapsBox, overlapsCircle, type Footprint } from '../math.ts';
+import type { ParkingManager } from '../parking/ParkingManager.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
 import { canvasMaterial, displayText, type Palette } from './Art.ts';
 import type { CollisionWorld } from './CollisionWorld.ts';
@@ -60,12 +60,10 @@ class Gate {
   }
 }
 
-interface BayLights { state: BayState; reserved: Entity; occupied: Entity }
-
 export class Lot {
   readonly entry: Gate;
   readonly exit: Gate;
-  private readonly lights: BayLights[] = [];
+  private readonly occupiedLights: Entity[] = [];
 
   constructor(private readonly device: GraphicsDevice, private readonly root: Entity, private readonly c: Palette,
     private readonly collisions: CollisionWorld) {
@@ -85,13 +83,8 @@ export class Lot {
   }
 
   updateBays(parking: ParkingManager): void {
-    for (let index = 0; index < this.lights.length; index++) {
-      const box = this.lights[index];
-      const state = parking.bays[index].state;
-      if (box.state === state) continue;
-      box.state = state;
-      box.reserved.enabled = state === 'reserved';
-      box.occupied.enabled = state === 'occupied';
+    for (let index = 0; index < this.occupiedLights.length; index++) {
+      this.occupiedLights[index].enabled = parking.bays[index].state === 'occupied';
     }
   }
 
@@ -105,7 +98,6 @@ export class Lot {
     b.floor(c.amberPale, -10.3, 0.005, 11.14, 5.14, 0.09);
     b.floor(c.amberPale, 12.35, 0.005, 11.14, 1.5, 0.09);
 
-    const reserve = this.lineGlow('Reserved gold', '#d39441', '#ffb54b');
     const occupied = this.lineGlow('Occupied sage', '#5b9470', '#94d7a6');
     for (const bay of layout.bays) {
       const left = bay.x - bay.halfWidth;
@@ -123,25 +115,15 @@ export class Lot {
         displayText(ctx, String(bay.id).padStart(2, '0'), 64, 56, 104, '#f3ead5e8', 'center', 800);
       }, { alpha: true });
       b.floor(label, bay.x, 0.012, near - 0.66, 0.92, 0.92);
-      const reserved = this.lampLines(bay.x, bay.z, bay.halfWidth, bay.halfLength, reserve);
-      const used = this.lampLines(bay.x, bay.z, bay.halfWidth, bay.halfLength, occupied);
-      this.lights.push({ state: 'empty', reserved, occupied: used });
+      this.occupiedLights.push(this.lampLines(bay.x, bay.z, bay.halfWidth, bay.halfLength, occupied));
     }
 
-    const { handoff } = layout;
-    const hStart = handoff.z - handoff.halfLength;
-    const hEnd = handoff.z + handoff.halfLength;
-    for (let z = hStart + 0.35; z < hEnd; z += 0.71) {
-      b.floor(c.accent, handoff.x - handoff.halfWidth, 0.008, z, 0.082, 0.43);
-      b.floor(c.accent, handoff.x + handoff.halfWidth, 0.008, z, 0.082, 0.43);
-    }
-    for (const z of [hStart, hEnd]) b.floor(c.accent, handoff.x, 0.008, z, handoff.halfWidth * 2, 0.096);
-    for (let x = handoff.x - 1.52; x <= handoff.x + 1.63; x += 0.355) b.floor(c.amberPale, x, 0.007, hEnd + 0.25, 0.13, 0.38, 1, 1, -0.45);
-    b.floor(this.pavementText('TESLİM ALANI', '#f1bb63'), handoff.x, 0.012, hEnd + 0.81, 3.47, 0.69);
+    this.serviceBay(b, layout.intake, c.accent, 'ARAÇ ALMA', '#f1bb63', 1);
+    this.serviceBay(b, layout.returnBay, c.returnPaint, 'GERİ TESLİM', '#a0dfec', -1);
     b.floor(this.pavementText('GİRİŞ', '#d5ccb3'), layout.entry.x, 0.012, 15.03, 2.25, 0.68);
-    b.floor(this.pavementText('ÇIKIŞ', '#d5ccb3'), layout.exit.x, 0.012, 10.45, 2.21, 0.67);
+    b.floor(this.pavementText('ÇIKIŞ', '#d5ccb3'), layout.exit.x, 0.012, 10.63, 2.21, 0.67, 1, 1, Math.PI);
     this.arrow(b, c.white, layout.entry.x, 16.37, -1);
-    this.arrow(b, c.white, layout.exit.x, 8.96, 1);
+    this.arrow(b, c.white, layout.exit.x, 11.75, 1);
 
     for (let line = 0; line < 8; line++) b.floor(c.white, -4.1, 0.009, 11.2 + line * 0.55, 0.92, 0.21);
     for (const [x, z] of [[-12.4, -2.4], [11.15, 7.62], [-2.84, 12.11]]) {
@@ -149,6 +131,22 @@ export class Lot {
       for (let slot = -0.18; slot < 0.19; slot += 0.07) b.floor(c.zinc, x + slot, 0.016, z, 0.018, 0.275);
     }
     b.finish();
+  }
+
+  private serviceBay(b: StaticMesh, area: Footprint, paint: StandardMaterial, label: string, ink: string, approachSide: 1 | -1): void {
+    const start = area.z - area.halfLength;
+    const end = area.z + area.halfLength;
+    for (let z = start + 0.36; z < end; z += 0.71) {
+      b.floor(paint, area.x - area.halfWidth, 0.008, z, 0.086, 0.43);
+      b.floor(paint, area.x + area.halfWidth, 0.008, z, 0.086, 0.43);
+    }
+    for (const z of [start, end]) b.floor(paint, area.x, 0.008, z, area.halfWidth * 2, 0.096);
+    const approachEdge = area.z + approachSide * area.halfLength;
+    for (let x = -area.halfWidth + 0.29; x <= area.halfWidth - 0.22; x += 0.355) {
+      b.floor(paint, area.x + x, 0.007, approachEdge + approachSide * 0.25, 0.13, 0.37, 1, 1, -0.45);
+    }
+    b.floor(this.pavementText(label, ink), area.x, 0.012, approachEdge + approachSide * 0.79, 3.54, 0.69, 1, 1,
+      approachSide === 1 ? 0 : Math.PI);
   }
 
   private lineGlow(name: string, diffuse: string, glow: string): StandardMaterial {
