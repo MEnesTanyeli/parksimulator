@@ -77,7 +77,6 @@ export class GameCore {
     if (this.mode !== 'play') return;
     this.mode = 'pause';
     this.input.release();
-    this.accumulator = 0;
     this.ui.show('pause');
     this.app.autoRender = false;
   }
@@ -104,18 +103,20 @@ export class GameCore {
     }
     if (this.mode !== 'play') return;
     const step = gameConfig.fixedStep;
-    this.accumulator += Math.min(dt, gameConfig.maximumFrame);
+    const frameDt = Math.min(dt, gameConfig.maximumFrame);
+    this.accumulator += frameDt;
     if (this.input.consumeInteraction()) this.interaction.use();
     const driving = this.interaction.driving;
     while (this.accumulator >= step) {
+      this.vehicles.beginStep();
       if (!driving) this.player.update(step, this.input, this.camera.yaw);
       else if (this.customers.canDrive(driving)) driving.drive(step, this.input);
       this.world.update(step, this.customers, driving ? null : this.player);
       this.customers.update(step, driving ? null : this.player, driving);
       this.accumulator -= step;
     }
-    this.vehicles.syncView();
-    this.camera.update(Math.min(dt, 0.08), this.input, this.player, driving);
+    this.vehicles.syncView(this.accumulator / step);
+    this.camera.update(frameDt, this.input, this.player, driving);
     this.interaction.refresh();
     this.world.refresh(this.parking);
     this.ui.interaction(this.interaction.prompt, driving !== null);
@@ -213,6 +214,7 @@ export class GameCore {
     const renderer = gl.getExtension('WEBGL_debug_renderer_info');
     const { x, z } = this.player;
     const { canvas, settings } = this.ui;
+    const { driving, near } = this.interaction;
     return {
       mode: this.mode, clock: this.customers.clock, backend: gl.getParameter(gl.VERSION) as string,
       renderer: renderer ? gl.getParameter(renderer.UNMASKED_RENDERER_WEBGL) as string : null,
@@ -220,7 +222,8 @@ export class GameCore {
       settings: { ...settings }, glError: gl.getError(), drawCalls: this.app.stats.drawCalls.total,
       player: { x, z, yaw: this.camera.yaw, pitch: this.camera.pitch },
       camera: this.camera.entity.getPosition().toArray(),
-      driving: this.interaction.driving?.id ?? null, near: this.interaction.near?.id ?? null,
+      driving: driving?.id ?? null, near: near?.id ?? null,
+      vehicleView: driving ? { ...driving.viewPose } : null,
       money: this.economy.balance, occupied: this.parking.occupied,
       bays: this.parking.bays.map(({ id, state, customer }) => ({ id, state, customer })),
       task: this.customers.current?.phase ?? null,

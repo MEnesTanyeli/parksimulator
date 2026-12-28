@@ -6,6 +6,9 @@ import type { CollisionWorld } from '../world/CollisionWorld.ts';
 import type { GameInput } from './Input.ts';
 import type { PlayerController } from './PlayerController.ts';
 
+const defaultTilt = 0.46;
+const followDistance = 6.15;
+
 export class CameraController {
   readonly entity = new Entity('Player view');
   readonly screenPoint = new Vec3();
@@ -14,14 +17,16 @@ export class CameraController {
   private yawTarget: number = layout.playerStart.yaw;
   private pitchTarget: number = layout.playerStart.pitch;
   private orbit = 0;
-  private tilt = 0.46;
+  private tilt = defaultTilt;
   private chaseYaw = 0;
+  private chaseTilt = defaultTilt;
+  private chaseDistance = followDistance;
+  private clearDistance = followDistance;
   private lastLook = 0;
   private menuTime = 0;
   private readonly look = { x: 0, y: 0 };
   private readonly focus = new Vec3();
   private readonly destination = new Vec3();
-  private readonly eye = new Vec3();
   private readonly delta = new Vec3();
 
   constructor(app: AppBase, private readonly canvas: HTMLCanvasElement, private readonly collisions: CollisionWorld) {
@@ -43,8 +48,8 @@ export class CameraController {
 
   enter(vehicle: VehicleController): void {
     this.orbit = 0;
-    this.tilt = 0.46;
-    this.chaseYaw = vehicle.yaw;
+    this.tilt = defaultTilt;
+    this.chaseYaw = vehicle.viewPose.yaw;
     this.lastLook = 0;
     this.chase(vehicle, 1, true);
   }
@@ -61,7 +66,7 @@ export class CameraController {
       this.tilt = clamp(this.tilt + this.look.y * 0.003, 0.13, 1.07);
       if (this.look.x || this.look.y) this.lastLook = 1.15;
       this.lastLook = Math.max(0, this.lastLook - dt);
-      if (this.lastLook === 0 && Math.abs(vehicle.speed) > 1.7) this.orbit *= 1 - damp(2.6, dt);
+      if (this.lastLook === 0 && Math.abs(vehicle.viewPose.speed) > 1.7) this.orbit *= 1 - damp(2.6, dt);
       this.chase(vehicle, dt);
       return;
     }
@@ -76,19 +81,24 @@ export class CameraController {
   }
 
   private chase(vehicle: VehicleController, dt: number, instant = false): void {
-    this.chaseYaw += angleDelta(this.chaseYaw, vehicle.yaw + this.orbit) * damp(6.5, dt);
-    const distance = 6.15 + Math.min(0.55, Math.abs(vehicle.speed) * 0.075);
-    const level = Math.cos(this.tilt) * distance;
-    this.focus.set(vehicle.x - vehicle.box.sin * 0.55, 0.92 + vehicle.spec.height * 0.18, vehicle.z - vehicle.box.cos * 0.55);
+    const { x, z, yaw, speed } = vehicle.viewPose;
+    this.chaseYaw += angleDelta(this.chaseYaw, yaw + this.orbit) * (instant ? 1 : damp(6.5, dt));
+    const distance = followDistance + Math.min(0.55, Math.abs(speed) * 0.075);
+    const tracking = instant ? 1 : damp(9, dt);
+    this.chaseTilt += (this.tilt - this.chaseTilt) * tracking;
+    this.chaseDistance += (distance - this.chaseDistance) * tracking;
+    const level = Math.cos(this.chaseTilt) * this.chaseDistance;
+    this.focus.set(x - Math.sin(yaw) * 0.55, 0.92 + vehicle.spec.height * 0.18, z - Math.cos(yaw) * 0.55);
     this.destination.set(
       this.focus.x + Math.sin(this.chaseYaw) * level,
-      this.focus.y + Math.sin(this.tilt) * distance,
+      this.focus.y + Math.sin(this.chaseTilt) * this.chaseDistance,
       this.focus.z + Math.cos(this.chaseYaw) * level,
     );
-    if (instant) this.eye.copy(this.destination);
-    else this.eye.lerp(this.eye, this.destination, damp(8.9, dt));
-    const fraction = this.collisions.cameraFraction(this.focus, this.eye);
-    this.destination.lerp(this.focus, this.eye, fraction);
+    const allowedDistance = this.chaseDistance * this.collisions.cameraFraction(this.focus, this.destination);
+    // Pull in at the obstacle and ease back out when the ray clears its edge.
+    const recovery = this.clearDistance + (allowedDistance - this.clearDistance) * damp(6, dt);
+    this.clearDistance = instant ? allowedDistance : Math.min(allowedDistance, recovery);
+    this.destination.lerp(this.focus, this.destination, this.clearDistance / this.chaseDistance);
     this.entity.camera!.fov = 57;
     this.entity.setPosition(this.destination);
     this.entity.lookAt(this.focus);

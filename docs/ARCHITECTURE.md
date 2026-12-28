@@ -2,7 +2,7 @@
 
 ## Çalışma zamanı
 
-`main.ts` WebGL2 aygıtını açar, kullanılan PlayCanvas bileşenlerini kaydeder ve yerel varlıkları yükler. `GameCore` aynı kare döngüsünde girişi toplar, simülasyonu 90 Hz sabit adımla ilerletir, kamera ile sahneyi günceller ve HUD’a olayları aktarır. Duraklatma simülasyon saatini de durdurur. Görsel nesneler ekran yenilemesinde senkronize edilir.
+`main.ts` WebGL2 aygıtını açar, kullanılan PlayCanvas bileşenlerini kaydeder ve yerel varlıkları yükler. `GameCore` aynı kare döngüsünde girişi toplar, simülasyonu 90 Hz sabit adımla ilerletir, kamera ile sahneyi günceller ve HUD’a olayları aktarır. Duraklatma simülasyon saatini de durdurur. Araç gövdesi, tekerlekler ve takip kamerası her ekran karesi için son iki fizik adımı arasından hesaplanan konumu kullanır. Park ve çarpışma denetimleri sabit fizik adımında çalışır.
 
 | Sistem | Sorumluluk |
 | --- | --- |

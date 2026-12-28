@@ -32,7 +32,11 @@ export class VehicleManager {
       ?? this.all.find(vehicle => !vehicle.active);
   }
 
-  syncView(): void {
-    for (const vehicle of this.all) vehicle.syncView();
+  beginStep(): void {
+    for (const vehicle of this.all) vehicle.beginStep();
+  }
+
+  syncView(alpha: number): void {
+    for (const vehicle of this.all) vehicle.syncView(alpha);
   }
 }

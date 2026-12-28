@@ -1,6 +1,6 @@
-import { Entity, type StandardMaterial } from 'playcanvas';
+import { Entity, math, type StandardMaterial } from 'playcanvas';
 import type { VehicleSpec } from '../config.ts';
-import { approach, clamp, createBox, overlapsCircle, RAD_TO_DEG, setBoxPose, TAU, type Box } from '../math.ts';
+import { angleDelta, approach, clamp, createBox, overlapsCircle, RAD_TO_DEG, setBoxPose, TAU, type Box } from '../math.ts';
 import type { GameInput } from '../player/Input.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
@@ -8,10 +8,12 @@ import type { CollisionWorld } from '../world/CollisionWorld.ts';
 export class VehicleController {
   readonly root: Entity;
   readonly box: Box;
+  readonly viewPose = { x: 0, z: 0, yaw: 0, speed: 0 };
   speed = 0;
   steering = 0;
   private wheelAngle = 0;
   private directionWait = 0;
+  private readonly previousPose = { x: 0, z: 0, yaw: 0, speed: 0, steering: 0, wheelAngle: 0 };
   private readonly probe: Box;
   private readonly wheels: { steer: Entity; spin: Entity; front: boolean }[] = [];
 
@@ -66,7 +68,8 @@ export class VehicleController {
     this.place(x, z, yaw);
     this.wheelAngle = 0;
     this.stop();
-    this.syncView();
+    this.beginStep();
+    this.syncView(1);
   }
 
   deactivate(): void {
@@ -134,13 +137,32 @@ export class VehicleController {
     return true;
   }
 
-  syncView(): void {
+  beginStep(): void {
     if (!this.active) return;
-    this.root.setPosition(this.x, 0.006, this.z);
-    this.root.setEulerAngles(0, this.yaw * RAD_TO_DEG, 0);
+    const previous = this.previousPose;
+    previous.x = this.x;
+    previous.z = this.z;
+    previous.yaw = this.yaw;
+    previous.speed = this.speed;
+    previous.steering = this.steering;
+    previous.wheelAngle = this.wheelAngle;
+  }
+
+  syncView(alpha: number): void {
+    if (!this.active) return;
+    const previous = this.previousPose;
+    const pose = this.viewPose;
+    pose.x = math.lerp(previous.x, this.x, alpha);
+    pose.z = math.lerp(previous.z, this.z, alpha);
+    pose.yaw = previous.yaw + angleDelta(previous.yaw, this.yaw) * alpha;
+    pose.speed = math.lerp(previous.speed, this.speed, alpha);
+    const steering = math.lerp(previous.steering, this.steering, alpha) * RAD_TO_DEG;
+    const spin = (previous.wheelAngle + angleDelta(previous.wheelAngle, this.wheelAngle) * alpha) * RAD_TO_DEG;
+    this.root.setPosition(pose.x, 0.006, pose.z);
+    this.root.setEulerAngles(0, pose.yaw * RAD_TO_DEG, 0);
     for (const wheel of this.wheels) {
-      if (wheel.front) wheel.steer.setLocalEulerAngles(0, this.steering * RAD_TO_DEG, 0);
-      wheel.spin.setLocalEulerAngles(this.wheelAngle * RAD_TO_DEG, 0, 0);
+      if (wheel.front) wheel.steer.setLocalEulerAngles(0, steering, 0);
+      wheel.spin.setLocalEulerAngles(spin, 0, 0);
     }
   }
 }

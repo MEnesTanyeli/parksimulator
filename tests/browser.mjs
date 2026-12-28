@@ -231,7 +231,42 @@ try {
     const recovery = await until('Bekleyen müşteri aracını geri istemeli', s => s.task === 'pickup', 21000);
     assert.equal(recovery.occupied, 1);
     await enter();
-    await held(['s'], s => active(s).z >= 6.12, 'Geri vitesle teslim alanına dönülmeli', 8500);
+    await page.keyboard.down('s');
+    try {
+      await until('Kamera ölçümü için araç sabit geri vites hızına ulaşmalı', s => active(s).speed < -4.19 && active(s).z > -4.1);
+      report.cameraMotion = await page.evaluate(() => new Promise(resolve => {
+        const errors = [];
+        let start;
+        let previous;
+        let minGap = Infinity;
+        let maxGap = -Infinity;
+        function tick(time) {
+          start ??= time;
+          const { camera, vehicleView } = window.__parkingTest();
+          const gap = camera[2] - vehicleView.z;
+          minGap = Math.min(minGap, gap);
+          maxGap = Math.max(maxGap, gap);
+          const dt = previous ? (time - previous.time) / 1000 : 0;
+          if (dt >= 0.006 && dt < 0.045) {
+            const expected = -vehicleView.speed * dt;
+            errors.push(Math.abs(vehicleView.z - previous.z - expected));
+          }
+          previous = { time, z: vehicleView.z };
+          if (time - start < 850) requestAnimationFrame(tick);
+          else {
+            errors.sort((a, b) => a - b);
+            resolve({ frames: errors.length, travelErrorP95: errors[Math.ceil(errors.length * 0.95) - 1], gapSpan: maxGap - minGap });
+          }
+        }
+        requestAnimationFrame(tick);
+      }));
+      assert.ok(report.cameraMotion.frames >= 16 && report.cameraMotion.travelErrorP95 < 0.015, JSON.stringify(report.cameraMotion));
+      assert.ok(report.cameraMotion.gapSpan < 0.025, JSON.stringify(report.cameraMotion));
+      passed('Sabit hızda araç ve takip kamerası kareler arasında akıcı ilerledi');
+      await until('Geri vitesle teslim alanına dönülmeli', s => active(s).z >= 6.12, 8500);
+    } finally {
+      await page.keyboard.up('s');
+    }
     await brake();
     await page.locator('#prompt-text').getByText('Aracı teslim et').waitFor();
     assert.equal((await state()).money, 0);
