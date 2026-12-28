@@ -3,14 +3,16 @@ import { angleDelta, clamp, createBox, overlapsCircle, setBoxPose, type Footprin
 
 interface Point { x: number; z: number }
 export interface RoutePose extends Point { yaw: number }
-interface Sample extends RoutePose { distance: number }
+export interface RouteSample extends RoutePose { distance: number }
 
 export class Route {
-  private readonly samples: Sample[];
+  private readonly samples: RouteSample[];
 
-  constructor({ x, z, yaw }: RoutePose) {
-    this.samples = [{ x, z, yaw, distance: 0 }];
+  constructor({ x, z, yaw }: RoutePose, samples?: RouteSample[]) {
+    this.samples = samples ?? [{ x, z, yaw, distance: 0 }];
   }
+
+  checkpoint(): RouteSample[] { return this.samples; }
 
   get length(): number { return this.samples[this.samples.length - 1].distance; }
 
@@ -44,7 +46,7 @@ export class Route {
     }
     const from = this.samples[low];
     const to = this.samples[high];
-    const fraction = clamp((distance - from.distance) / (to.distance - from.distance), 0, 1);
+    const fraction = to.distance === from.distance ? 0 : clamp((distance - from.distance) / (to.distance - from.distance), 0, 1);
     target.x = from.x + (to.x - from.x) * fraction;
     target.z = from.z + (to.z - from.z) * fraction;
     target.yaw = from.yaw + angleDelta(from.yaw, to.yaw) * fraction;

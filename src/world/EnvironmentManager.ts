@@ -1,21 +1,18 @@
 import { gameConfig } from '../config.ts';
+import { shiftHour, shiftTime } from './ShiftClock.ts';
 
 export type DayPart = 'morning' | 'noon' | 'evening';
 export type Weather = 'sunny' | 'rainy';
 
 export class EnvironmentManager {
-  private elapsed = (gameConfig.environment.initialHour - gameConfig.environment.dayStartHour)
-    / (gameConfig.environment.dayEndHour - gameConfig.environment.dayStartHour)
-    * gameConfig.environment.cycleSeconds;
+  private elapsed = 0;
 
   get hour(): number {
-    const { dayStartHour, dayEndHour, cycleSeconds } = gameConfig.environment;
-    return dayStartHour + this.elapsed / cycleSeconds * (dayEndHour - dayStartHour);
+    return shiftHour(this.elapsed);
   }
 
   get timeLabel(): string {
-    const totalMinutes = Math.floor(this.hour * 60) % (24 * 60);
-    return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
+    return shiftTime(this.hour);
   }
 
   get dayPart(): DayPart {
@@ -26,11 +23,10 @@ export class EnvironmentManager {
   }
 
   get weather(): Weather {
-    const { rainyWindows } = gameConfig.environment;
-    return rainyWindows.some(([start, end]) => this.elapsed >= start && this.elapsed < end) ? 'rainy' : 'sunny';
+    const { rainyWindows, cycleSeconds, weatherOffset } = gameConfig.environment;
+    const phase = (this.elapsed + weatherOffset) % cycleSeconds;
+    return rainyWindows.some(([start, end]) => phase >= start && phase < end) ? 'rainy' : 'sunny';
   }
 
-  update(dt: number): void {
-    this.elapsed = (this.elapsed + dt) % gameConfig.environment.cycleSeconds;
-  }
+  setTime(seconds: number): void { this.elapsed = seconds; }
 }

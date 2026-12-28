@@ -1,4 +1,4 @@
-import { graphicsPresets, type GraphicsQuality, type ShadowQuality } from '../config.ts';
+import { gameConfig, graphicsPresets, type GraphicsQuality, type ShadowQuality } from '../config.ts';
 import { clamp } from '../math.ts';
 import type { ParkingManager } from '../parking/ParkingManager.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
@@ -6,7 +6,7 @@ import type { DayPart, Weather } from '../world/EnvironmentManager.ts';
 
 export interface GraphicsSettings { quality: GraphicsQuality; shadows: ShadowQuality }
 export type MarkerKind = 'guide' | 'arrival' | 'departure';
-type Menu = 'intro' | 'pause' | 'play';
+type Menu = 'intro' | 'pause' | 'play' | 'overlay';
 type Toast = 'ok' | 'paid' | 'notice';
 
 function get<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -50,6 +50,9 @@ export class UIManager {
   private readonly dayPart = get('day-part');
   private readonly weatherLabel = get('weather-label');
   private readonly weatherIcon = get('weather-icon');
+  private readonly level = get('level');
+  private readonly experience = get('experience');
+  private readonly objectiveWait = get('objective-wait');
   private readonly tiles: HTMLElement[] = [];
   private readonly missionLabel = get('mission-label');
   private readonly missionTitle = get('mission-title');
@@ -102,6 +105,7 @@ export class UIManager {
     this.dialog.addEventListener('keydown', event => {
       if (event.code === 'Escape' && !this.graphics.hidden) this.closeGraphics();
       if (event.code !== 'Tab') return;
+      if (document.querySelector('dialog[open]')) return;
       const controls = this.dialog.querySelectorAll<HTMLButtonElement>(this.graphics.hidden ? '#pause-actions button' : '#graphics button');
       const first = controls[0];
       const last = controls[controls.length - 1];
@@ -121,6 +125,10 @@ export class UIManager {
       bar.append(tile);
       this.tiles.push(tile);
     }
+  }
+
+  continueLabel(): void {
+    get('start').firstChild!.textContent = 'İşletmeye devam et ';
   }
 
   progress(fraction: number, status: string): void {
@@ -174,6 +182,12 @@ export class UIManager {
     if (this.weatherIcon.dataset.weather !== weather) this.weatherIcon.dataset.weather = weather;
   }
 
+  progression(level: number, xp: number): void {
+    write(this.level, String(level));
+    const next = gameConfig.progression.xpThresholds[level];
+    write(this.experience, next === undefined ? formatter.format(xp) + ' XP' : formatter.format(xp) + ' / ' + formatter.format(next) + ' XP');
+  }
+
   mission(label: string, title: string, description: string): void {
     write(this.missionLabel, label);
     write(this.missionTitle, title);
@@ -198,9 +212,15 @@ export class UIManager {
     write(this.gear, vehicle.speed < -0.1 ? 'R' : vehicle.speed > 0.1 ? 'D' : 'N');
   }
 
-  mark(label: string, x = 0, y = 0, kind: MarkerKind = 'guide'): void {
+  mark(label: string, x = 0, y = 0, kind: MarkerKind = 'guide', wait?: { elapsed: number; limit: number }): void {
     this.marker.hidden = !label;
     if (!label) return;
+    this.objectiveWait.hidden = !wait;
+    if (wait) {
+      const remaining = Math.max(0, wait.limit - wait.elapsed);
+      write(this.objectiveWait, remaining > 0 ? Math.ceil(remaining) + ' sn' : 'Gecikti');
+      this.objectiveWait.dataset.urgent = String(remaining <= 5);
+    }
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     const inset = Math.min(72, width * 0.5);

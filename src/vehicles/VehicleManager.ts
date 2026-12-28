@@ -1,5 +1,5 @@
 import type { Entity, StandardMaterial } from 'playcanvas';
-import { vehicleSpecs } from '../config.ts';
+import { vehicleSpecs, type VehicleClass } from '../config.ts';
 import type { AssetManager } from '../assets/AssetManager.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
 import { VehicleController } from './VehicleController.ts';
@@ -26,10 +26,9 @@ export class VehicleManager {
     for (const vehicle of this.all) vehicle.deactivate();
   }
 
-  available(modelIndex: number): VehicleController | undefined {
-    const asset = vehicleSpecs[modelIndex % vehicleSpecs.length].asset;
-    return this.all.find(vehicle => !vehicle.active && vehicle.spec.asset === asset)
-      ?? this.all.find(vehicle => !vehicle.active);
+  available(category: VehicleClass, variant: number, fits: (vehicle: VehicleController) => boolean): VehicleController | undefined {
+    const choices = this.all.filter(vehicle => vehicle.spec.category === category && !vehicle.active && fits(vehicle));
+    return choices[Math.floor(variant * choices.length)];
   }
 
   beginStep(): void {

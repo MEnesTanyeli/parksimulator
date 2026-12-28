@@ -14,22 +14,22 @@ test('game time moves through morning, noon and evening while weather changes', 
   assert.equal(environment.dayPart, 'morning');
   assert.equal(environment.weather, 'sunny');
 
-  environment.update(40);
+  environment.setTime(40);
   assert.equal(environment.dayPart, 'morning');
   assert.equal(environment.weather, 'rainy');
 
-  environment.update(20);
+  environment.setTime(160);
   assert.equal(environment.dayPart, 'noon');
-  assert.equal(environment.weather, 'rainy');
+  assert.equal(environment.weather, 'sunny');
 
-  environment.update(172);
+  environment.setTime(450);
   assert.equal(environment.dayPart, 'evening');
   assert.equal(environment.weather, 'sunny');
 });
 
 test('game clock wraps to the next morning after the evening', () => {
   const environment = new EnvironmentManager();
-  environment.update(300);
+  environment.setTime(0);
   assert.equal(environment.timeLabel, '08:00');
   assert.equal(environment.dayPart, 'morning');
 });

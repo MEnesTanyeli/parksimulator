@@ -1,7 +1,8 @@
+const standardServiceFee = 50;
+
 export const gameConfig = {
   startingMoney: 0,
-  deliveryReward: 50,
-  customerInterval: 2.8,
+  deliveryReward: standardServiceFee,
   pickupDelays: [14, 32, 38],
   parkingHold: 0.55,
   stoppedSpeed: 0.18,
@@ -37,9 +38,7 @@ export const gameConfig = {
   },
   shift: { open: 8, close: 18, nightClose: 24, daylightSeconds: 480 },
   environment: {
-    dayStartHour: 6,
-    dayEndHour: 22,
-    initialHour: 8,
+    weatherOffset: 37.5,
     cycleSeconds: 300,
     morningEndHour: 11,
     noonEndHour: 17,
@@ -61,6 +60,7 @@ export const layout = {
   exit: { x: -1.0, z: 13.0 },
   road: { nearLane: 19.7, farLane: 23.55 },
   damageArea: { halfWidth: 14.5, north: -12, south: 14.5 },
+  assistantDrivingArea: { west: -12.8, east: 12.35, north: -9.8, south: 11.1 },
   upgrades: {
     camera: { x: 4.82, y: 2.83, z: 10.61 },
     vending: { x: 3.08, z: 10.12 },
@@ -69,6 +69,7 @@ export const layout = {
   },
   markers: { roofClearance: 0.24, returnBayHeight: 0.45 },
   playerStart: { x: 4.68, z: 5.93, yaw: -1.38, pitch: -0.04 },
+  playerRecovery: [[4.68, 5.93], [3.5, 9.16], [10.9, 8.1], [4.6, 0], [-4.7, 4.4]],
 } as const;
 
 export const upgrades = {
@@ -80,7 +81,7 @@ export const upgrades = {
 export type Upgrade = keyof typeof upgrades;
 
 export const vehicleClasses = {
-  car: { label: 'Otomobil', fee: 50, damageMultiplier: 1, reverseSpeed: 4.2, reverseAcceleration: 3.6,
+  car: { label: 'Otomobil', fee: standardServiceFee, damageMultiplier: 1, reverseSpeed: 4.2, reverseAcceleration: 3.6,
     brake: 10.8, handbrake: 15, coast: 3.9, steering: 0.67, steeringRate: 3.9 },
   large: { label: 'Büyük araç', fee: 80, damageMultiplier: 1.5, reverseSpeed: 3.7, reverseAcceleration: 2.8,
     brake: 8.7, handbrake: 12, coast: 3.25, steering: 0.60, steeringRate: 2.95 },

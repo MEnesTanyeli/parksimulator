@@ -9,6 +9,7 @@ export interface ParkingBay extends Footprint {
   readonly box: Box;
   state: BayState;
   customer: number | null;
+  reserved: number | null;
 }
 
 export interface ParkingVehicle {
@@ -38,7 +39,7 @@ export function parkingQuality(vehicle: ParkingVehicle, bay: Footprint): number 
 
 export class ParkingManager {
   readonly bays: ParkingBay[] = layout.bays.map(bay => ({
-    ...bay, box: createBox(bay.x, bay.z, bay.halfWidth, bay.halfLength), state: 'empty', customer: null,
+    ...bay, box: createBox(bay.x, bay.z, bay.halfWidth, bay.halfLength), state: 'empty', customer: null, reserved: null,
   }));
 
   get occupied(): number {
@@ -48,15 +49,20 @@ export class ParkingManager {
   }
 
   get hasFreeBay(): boolean {
-    return this.bays.some(bay => bay.state === 'empty');
+    return this.bays.some(bay => bay.state === 'empty' && bay.reserved === null);
   }
 
-  nearest(vehicle: ParkingVehicle): ParkingBay | undefined {
+  fitsEmptyBay(vehicle: ParkingVehicle): boolean {
+    const { halfWidth, halfLength } = vehicle.box;
+    return this.bays.some(bay => bay.state === 'empty' && bay.reserved === null && halfWidth <= bay.halfWidth && halfLength <= bay.halfLength);
+  }
+
+  nearest(vehicle: ParkingVehicle, customer?: number): ParkingBay | undefined {
     const { x, z } = vehicle.box;
     let closest: ParkingBay | undefined;
     let distance = 2.65 ** 2;
     for (const bay of this.bays) {
-      if (bay.state !== 'empty') continue;
+      if (bay.state !== 'empty' || (bay.reserved !== null && bay.reserved !== customer)) continue;
       const squared = (x - bay.x) ** 2 + (z - bay.z) ** 2;
       if (squared < distance) {
         closest = bay;
@@ -67,9 +73,11 @@ export class ParkingManager {
   }
 
   park(customer: number, vehicle: ParkingVehicle, bay: ParkingBay): boolean {
-    if (bay.state !== 'empty' || this.bays.some(previous => previous.customer === customer)
+    if (bay.state !== 'empty' || (bay.reserved !== null && bay.reserved !== customer)
+      || this.bays.some(previous => previous.customer === customer)
       || fitInBay(vehicle, bay) !== 'aligned') return false;
     bay.customer = customer;
+    bay.reserved = null;
     bay.state = 'occupied';
     return true;
   }
@@ -78,6 +86,11 @@ export class ParkingManager {
     if (bay.customer !== customer) return;
     bay.customer = null;
     bay.state = 'empty';
+  }
+
+  restore(customer: number, bay: ParkingBay): void {
+    bay.customer = customer;
+    bay.state = 'occupied';
   }
 
   releaseWhenClear(customer: number, vehicle: ParkingVehicle, bay: ParkingBay): void {

@@ -44,7 +44,8 @@
           <div class="stat stat-environment"><span class="label">SAAT / HAVA</span><strong id="world-time">08:00</strong>
             <div class="environment-conditions"><span id="day-part">SABAH</span><span class="weather-state"><i id="weather-icon" class="weather-icon" aria-hidden="true"></i><span id="weather-label">GÜNEŞLİ</span></span></div>
           </div>
-          <div class="stat stat-balance"><span class="label">BAKİYE</span><strong id="balance">0</strong></div>
+          <div class="stat stat-balance"><span class="label">BAKİYE</span><strong><span id="balance">0</span><small>$</small></strong></div>
+          <div class="stat stat-level"><span class="label">SEVİYE</span><strong id="level">1</strong><span id="experience" class="experience">0 / 40 XP</span></div>
           <div class="stat"><span class="label">DOLU PARK</span><strong><span id="occupied">0</span><small id="total">/ 6</small></strong>
             <div id="stall-status" class="stall-status" aria-hidden="true"></div>
           </div>
@@ -57,7 +58,7 @@
         <div id="crosshair" class="crosshair" aria-hidden="true"></div>
         <div id="objective" class="objective" aria-hidden="true" hidden>
           <i class="objective-edge"></i>
-          <div class="objective-badge"><i class="objective-icon"></i><span id="objective-text"></span></div>
+          <div class="objective-badge"><i class="objective-icon"></i><span id="objective-text"></span><span id="objective-wait" class="objective-wait" hidden></span></div>
         </div>
         <div id="prompt" class="prompt" hidden><kbd>E</kbd><span id="prompt-text"></span></div>
         <div id="toast" class="toast" role="status" hidden><span id="toast-icon" class="toast-icon" aria-hidden="true"></span><div><strong id="toast-title"></strong><span id="toast-text"></span></div></div>
@@ -76,6 +77,7 @@
           <h2 id="dialog-title">Duraklatıldı</h2>
           <div id="pause-actions" class="dialog-buttons">
             <button id="resume" class="button primary" type="button">Devam et <span aria-hidden="true">→</span></button>
+            <button id="open-shop" class="button ghost" type="button">Geliştirme mağazası <span aria-hidden="true">▦</span></button>
             <button id="pause-settings" class="button ghost" type="button">Grafik ayarları <span class="gear" aria-hidden="true">⚙</span></button>
           </div>
           <div id="graphics" class="graphics" hidden>
@@ -93,6 +95,28 @@
           </div>
         </div>
       </section>
+      <dialog id="shop-dialog" class="business-dialog shop-dialog" aria-labelledby="shop-title">
+        <div class="business-heading"><h2 id="shop-title">Geliştirme mağazası</h2><span id="shop-balance"></span></div>
+        <div id="shop-items" class="shop-items"></div>
+        <p id="expansion-status" class="business-note"></p>
+        <form method="dialog"><button class="button ghost" type="submit">Geri dön</button></form>
+      </dialog>
+      <dialog id="complaint-dialog" class="business-dialog" aria-labelledby="complaint-title">
+        <div class="business-heading"><h2 id="complaint-title">Hasar şikâyeti</h2></div>
+        <p id="complaint-description"></p>
+        <details id="camera-evidence" class="camera-evidence" hidden>
+          <summary>Kamera kayıtlarını incele</summary><div id="camera-records"></div>
+        </details>
+        <div class="business-actions">
+          <button id="complaint-pay" class="button primary" type="button">Tazminat öde</button>
+          <button id="complaint-deny" class="button ghost" type="button">Şikâyeti reddet</button>
+        </div>
+      </dialog>
+      <dialog id="report-dialog" class="business-dialog" aria-labelledby="report-title">
+        <div class="business-heading"><h2 id="report-title">Vardiya raporu</h2></div>
+        <dl id="report-rows" class="report-rows"></dl>
+        <button id="next-shift" class="button primary" type="button">Sonraki vardiya <span aria-hidden="true">→</span></button>
+      </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

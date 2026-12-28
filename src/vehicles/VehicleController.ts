@@ -148,9 +148,11 @@ export class VehicleController {
     }
     this.steering = approach(this.steering, clamp(yawRate * this.spec.wheelbase, -0.58, 0.58), dt * 4);
     this.speed = speed;
-    this.wheelAngle = (this.wheelAngle - distance / this.spec.wheelRadius) % TAU;
+    this.wheelAngle = (this.wheelAngle - Math.sign(speed) * distance / this.spec.wheelRadius) % TAU;
     return true;
   }
+
+  blocksPath(probe: Box): boolean { return this.collisions.blocksVehicle(probe, this.box); }
 
   beginStep(): void {
     if (!this.active) return;

@@ -28,7 +28,7 @@ export interface Service {
 
 export function damageAt(speed: number, category: VehicleClass, time: number, recorded: boolean): Impact | null {
   const rows = gameConfig.service.damage;
-  const index = rows.findLastIndex(([threshold]) => speed >= threshold);
+  const index = rows.filter(([threshold]) => speed >= threshold).length - 1;
   const severities = ['light', 'medium', 'heavy'] as const;
   if (index < 0) return null;
   return { time, speed, severity: severities[index], cost: rows[index][1] * vehicleClasses[category].damageMultiplier, recorded };
