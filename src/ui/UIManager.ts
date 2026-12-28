@@ -4,6 +4,7 @@ import type { ParkingManager } from '../parking/ParkingManager.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
 
 export interface GraphicsSettings { quality: GraphicsQuality; shadows: ShadowQuality }
+export type MarkerKind = 'guide' | 'arrival' | 'departure';
 type Menu = 'intro' | 'pause' | 'play';
 type Toast = 'ok' | 'paid' | 'notice';
 
@@ -184,22 +185,23 @@ export class UIManager {
     write(this.gear, vehicle.speed < -0.1 ? 'R' : vehicle.speed > 0.1 ? 'D' : 'N');
   }
 
-  mark(label: string, x = 0, y = 0, visible = false, returning = false): void {
+  mark(label: string, x = 0, y = 0, kind: MarkerKind = 'guide'): void {
     this.marker.hidden = !label;
     if (!label) return;
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
-    const side = x < width / 2 ? 'left' : 'right';
-    const lx = visible ? x : clamp(x, side === 'left' ? 64 : width / 2, side === 'left' ? width / 2 : width - 64);
-    const ly = visible ? y : clamp(y, Math.min(186, height * 0.45), height - 110);
-    if (!visible && lx === x) {
-      this.marker.hidden = true;
-      return;
-    }
-    this.marker.dataset.edge = String(!visible);
-    this.marker.dataset.side = visible ? '' : side;
-    this.marker.classList.toggle('return-objective', returning);
-    this.marker.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0) translate(-50%,-50%)`;
+    const inset = Math.min(72, width * 0.5);
+    const lx = clamp(x, inset, width - inset);
+    const ly = clamp(y, Math.min(186, height * 0.40), height - Math.min(120, height * 0.25));
+    let side = '';
+    if (x < lx) side = 'left';
+    else if (x > lx) side = 'right';
+    else if (y < ly) side = 'top';
+    else if (y > ly) side = 'bottom';
+    if (this.marker.dataset.side !== side) this.marker.dataset.side = side;
+    if (this.marker.dataset.kind !== kind) this.marker.dataset.kind = kind;
+    const anchorY = side ? '-50%' : '-100%';
+    this.marker.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0) translate(-50%,${anchorY})`;
     write(this.markerText, label);
   }
 

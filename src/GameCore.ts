@@ -2,20 +2,26 @@ import { FILLMODE_NONE, RESOLUTION_FIXED, Vec3, type AppBase, type WebglGraphics
 import { gameConfig, graphicsPresets, layout } from './config.ts';
 import type { AssetManager } from './assets/AssetManager.ts';
 import { FeedbackAudio } from './audio/FeedbackAudio.ts';
-import { CustomerManager, type CustomerEvent } from './customers/CustomerManager.ts';
+import { CustomerManager, type CustomerEvent, type JobPhase } from './customers/CustomerManager.ts';
 import { EconomyManager } from './customers/EconomyManager.ts';
 import { ParkingManager } from './parking/ParkingManager.ts';
 import { CameraController } from './player/CameraController.ts';
 import { DesktopInput } from './player/Input.ts';
 import { InteractionManager } from './player/InteractionManager.ts';
 import { PlayerController } from './player/PlayerController.ts';
-import type { UIManager } from './ui/UIManager.ts';
+import type { MarkerKind, UIManager } from './ui/UIManager.ts';
 import { VehicleManager } from './vehicles/VehicleManager.ts';
 import { WorldManager } from './world/WorldManager.ts';
 
 type Mode = 'intro' | 'play' | 'pause' | 'error';
 
 const bayName = (id: number) => String(id).padStart(2, '0');
+
+const statusMarkers: Partial<Record<JobPhase, { label: string; kind: MarkerKind }>> = {
+  arriving: { label: 'GELİYOR', kind: 'arrival' },
+  dropoff: { label: 'ARACI AL', kind: 'arrival' },
+  departing: { label: 'AYRILIYOR', kind: 'departure' },
+};
 
 export class GameCore {
   private readonly world: WorldManager;
@@ -145,7 +151,7 @@ export class GameCore {
         const suffix = seconds ? ` · ${seconds} sn` : '';
         this.ui.mission(`MÜŞTERİ ${bayName(waiting.id)}${suffix}`, 'Müşteri bekleniyor', 'Aracın geri istenmesini bekle.');
       } else {
-        this.ui.mission('VALE GÖREVİ', 'Müşteri bekleniyor', 'Gelen araç girişteki sarı alanda duracak.');
+        this.ui.mission('VALE GÖREVİ', 'Müşteri bekleniyor', 'Gelen araç, girişteki araç alma alanında duracak.');
       }
       return;
     }
@@ -153,7 +159,7 @@ export class GameCore {
     const label = `MÜŞTERİ ${bayName(current.id)} · ${current.vehicle.spec.label.toLocaleUpperCase('tr-TR')}`;
     switch (current.phase) {
       case 'arriving': this.ui.mission(label, 'Müşteri yolda', 'Giriş şeridini açık tut.'); break;
-      case 'dropoff': this.ui.mission(label, 'Aracı teslim al', 'Sarı alandaki aracın yan kapısına yaklaş.'); break;
+      case 'dropoff': this.ui.mission(label, 'Aracı teslim al', 'İşaretli aracın yan kapısına yaklaş.'); break;
       case 'parking': {
         let help = 'Boş bir park yerine gir ve çizgilerin içinde dur.';
         if (current.fit === 'angle' && Math.abs(current.vehicle.speed) < 0.7) help = 'Aracı park çizgilerine paralel hizala.';
@@ -163,7 +169,7 @@ export class GameCore {
         break;
       }
       case 'pickup':
-        if (driving) this.ui.mission(label, 'Aracı geri teslim et', 'Çıkıştaki mavi alanda çizgilere paralel dur ve E tuşuna bas.');
+        if (driving) this.ui.mission(label, 'Aracı geri teslim et', 'Çıkıştaki geri teslim alanında çizgilere paralel dur ve E tuşuna bas.');
         else if (current.bay) this.ui.mission(label, 'Müşteri aracını istiyor', `${bayName(current.bay.id)} numaralı yerdeki araca git.`);
         break;
       case 'departing': this.ui.mission(label, 'Müşteri ayrılıyor', 'Teslim tamamlandı.'); break;
@@ -172,25 +178,23 @@ export class GameCore {
 
   private syncMarker(): void {
     const { current } = this.customers;
+    if (!current) return this.ui.mark('');
+
+    const { vehicle, phase } = current;
     const { driving, near } = this.interaction;
-    if (!current || near || (driving && !this.customers.canDrive(driving))) {
-      this.ui.mark('');
-      return;
-    }
-    const returning = current.phase === 'pickup' && driving !== null;
-    let label = '';
-    const { vehicle } = current;
-    if (current.phase === 'dropoff' || ((current.phase === 'pickup' || current.phase === 'parking') && !driving)) {
-      this.markerPosition.set(vehicle.x, vehicle.spec.height + 0.42, vehicle.z);
-      label = 'MÜŞTERİ ARACI';
-    } else if (returning && !this.customers.canHandoff(vehicle)) {
-      this.markerPosition.set(layout.returnBay.x, 0.45, layout.returnBay.z);
+    const status = statusMarkers[phase];
+    let label: string;
+    if (status || (!driving && !near && (phase === 'pickup' || phase === 'parking'))) {
+      const { x, z } = vehicle.viewPose;
+      this.markerPosition.set(x, vehicle.spec.height + layout.markers.roofClearance, z);
+      label = status?.label ?? 'MÜŞTERİ ARACI';
+    } else if (phase === 'pickup' && driving === vehicle && !this.customers.canHandoff(vehicle)) {
+      this.markerPosition.set(layout.returnBay.x, layout.markers.returnBayHeight, layout.returnBay.z);
       label = 'GERİ TESLİM';
-    }
-    if (label) {
-      const visible = this.camera.project(this.markerPosition);
-      this.ui.mark(label, this.camera.screenPoint.x, this.camera.screenPoint.y, visible, returning);
-    } else this.ui.mark('');
+    } else return this.ui.mark('');
+
+    const { x, y } = this.camera.project(this.markerPosition);
+    this.ui.mark(label, x, y, status?.kind);
   }
 
   private onCustomerEvent(event: CustomerEvent): void {
@@ -198,7 +202,7 @@ export class GameCore {
       this.ui.flash('ok', 'Park tamamlandı', `${bayName(event.bay)} numaralı park yeri`);
       this.audio.play('park');
     } else if (event.type === 'pickup') {
-      this.ui.flash('notice', 'Araç istendi', `${bayName(event.bay)} numaralı park yeri`);
+      this.ui.flash('notice', 'Araç istendi', `${event.vehicle.spec.label} · ${bayName(event.bay)} numaralı park yeri`);
     } else {
       this.ui.flash('paid', `+${event.amount}`, 'Teslim ücreti alındı');
       this.audio.play('paid');
@@ -228,7 +232,8 @@ export class GameCore {
       jobs: this.customers.jobs.map(job => ({ id: job.id, phase: job.phase, bay: job.bay?.id ?? null,
         vehicle: job.vehicle.id, fit: job.fit, readyAt: job.readyAt })),
       vehicles: this.vehicles.all.filter(vehicle => vehicle.active).map(vehicle => ({ id: vehicle.id,
-        asset: vehicle.spec.asset, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw, speed: vehicle.speed })),
+        asset: vehicle.spec.asset, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw, speed: vehicle.speed,
+        halfLength: vehicle.box.halfLength })),
     };
   }
 }

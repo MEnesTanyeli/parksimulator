@@ -56,6 +56,8 @@ try {
     const state = () => page.evaluate(() => window.__parkingTest?.());
     const active = s => s.vehicles.find(vehicle => vehicle.id === s.driving);
     const taskVehicle = s => s.vehicles.find(vehicle => vehicle.id === s.jobs.find(job => job.phase === s.task)?.vehicle);
+    const roofMarker = (kind, label) => page.locator(`#objective[data-kind="${kind}"][data-side=""]`)
+      .getByText(label, { exact: true });
 
     async function until(description, predicate, timeout = 6000) {
       const start = Date.now();
@@ -151,6 +153,13 @@ try {
     await delay(170);
     passed('Grafik önayarları ve ayrı gölge seçimi uygulandı');
 
+    const incoming = await until('Müşteri girişe doğru hareket etmeli', s => s.task === 'arriving' && taskVehicle(s).speed > 0.8);
+    await face(0);
+    await page.locator('#objective[data-kind="arrival"][data-side="right"] .objective-edge').waitFor({ timeout: 2500 });
+    await face(Math.atan2(incoming.player.x - taskVehicle(incoming).x, incoming.player.z - taskVehicle(incoming).z));
+    await roofMarker('arrival', 'GELİYOR').waitFor({ timeout: 2500 });
+    await screenshot('gelen-musteri');
+
     const beforeLook = await state();
     await look(95, -38);
     await until('Fare bakışı', s => Math.abs(angularDifference(s.player.yaw, beforeLook.player.yaw)) > 0.21
@@ -176,7 +185,7 @@ try {
     passed('Yaya kulübenin ve kapalı bariyerin içinden geçemedi');
 
     await walkTo(-0.99, 7.3);
-    const arrival = await until('Müşteri sarı teslim alanına ulaşmalı', s => s.task === 'dropoff', 13000);
+    const arrival = await until('Müşteri araç alma alanına ulaşmalı', s => s.task === 'dropoff', 13000);
     assert.equal(arrival.money, 0);
     assert.equal(arrival.occupied, 0);
     assert.equal(taskVehicle(arrival).asset, 'sedan');
@@ -190,15 +199,17 @@ try {
     await look(0, (view.player.pitch + 0.20) / 0.00265);
     await until('Birinci şahıs kadrajı', s => s.player.pitch < -0.17);
     await page.locator('#mission-title').getByText('Aracı teslim al').waitFor();
+    await roofMarker('arrival', 'ARACI AL').waitFor({ timeout: 2500 });
     await screenshot('birinci-sahis');
     await walkTo(5.12, sedan.z - 0.48);
     await face(-Math.PI / 2);
     const body = await forSeconds(['w'], 1.02);
     assert.ok(body.near && body.player.x > 6.45 && body.player.x < 6.78, `Araç gövdesi çarpışması: ${body.player.x}`);
+    await page.locator('#objective[data-kind="arrival"]').getByText('ARACI AL', { exact: true }).waitFor({ timeout: 2500 });
     await enter();
     await page.locator('#mission-text').getByText('Boş bir park yerine gir ve çizgilerin içinde dur.').waitFor();
     await page.locator('#objective').waitFor({ state: 'hidden' });
-    passed('Sedan müşterisi geldi, gövde çarpışması çalıştı ve E ile araç teslim alındı');
+    passed('Gelen aracın işareti durunca ARACI AL olarak değişti. Araca E ile binince işaret gizlendi ve gövde çarpışması doğrulandı');
 
     await held(['w'], s => active(s).z < -2.37, 'Sedan ileri hareket etmeli');
     await brake();
@@ -233,6 +244,8 @@ try {
 
     const recovery = await until('Bekleyen müşteri aracını geri istemeli', s => s.task === 'pickup', 21000);
     assert.equal(recovery.occupied, 1);
+    assert.equal(taskVehicle(recovery).id, sedan.id);
+    await page.locator('#toast-text').getByText('Mercan sedan · 06 numaralı park yeri', { exact: true }).waitFor({ timeout: 2500 });
     await enter();
     await page.keyboard.down('s');
     try {
@@ -266,7 +279,7 @@ try {
       assert.ok(report.cameraMotion.frames >= 16 && report.cameraMotion.travelErrorP95 < 0.015, JSON.stringify(report.cameraMotion));
       assert.ok(report.cameraMotion.gapSpan < 0.025, JSON.stringify(report.cameraMotion));
       passed('Sabit hızda araç ve takip kamerası kareler arasında akıcı ilerledi');
-      await until('Geri vitesle girişteki sarı alana dönülmeli', s => active(s).z >= 6.12, 8500);
+      await until('Geri vitesle araç alma alanına dönülmeli', s => active(s).z >= 6.12, 8500);
     } finally {
       await page.keyboard.up('s');
     }
@@ -295,13 +308,18 @@ try {
     const returnedCar = active(alignedReturn);
     assert.ok(Math.abs(returnedCar.x + 1) < 0.8, JSON.stringify(returnedCar));
     await page.locator('#prompt-text').getByText('Aracı teslim et').waitFor();
+    await page.locator('#objective').waitFor({ state: 'hidden', timeout: 2500 });
     assert.equal((await state()).money, 0);
     await page.keyboard.press('e');
     const paid = await until('Teslim 50 kazandırmalı', s => s.money === 50 && s.task === 'departing' && s.driving === null);
     assert.equal(paid.occupied, 0);
+    assert.equal(taskVehicle(paid).id, sedan.id);
     assert.equal(await page.evaluate(() => window.parkingTestTones()), 2);
+    await page.locator('#objective[data-kind="departure"]').getByText('AYRILIYOR', { exact: true }).waitFor({ timeout: 2500 });
     await page.locator('#toast-title').getByText('+50', { exact: true }).waitFor();
-    await delay(180);
+    const leaving = await until('Araç teslimden sonra ilerlemeli', s => s.task === 'departing' && taskVehicle(s).z > returnedCar.z + 3.2);
+    await face(Math.atan2(leaving.player.x - taskVehicle(leaving).x, leaving.player.z - taskVehicle(leaving).z));
+    await roofMarker('departure', 'AYRILIYOR').waitFor({ timeout: 2500 });
     await screenshot('geri-teslim');
     for (let n = 0; n < 5; n++) await page.keyboard.press('e');
     assert.equal((await state()).money, 50);
@@ -310,7 +328,8 @@ try {
     assert.equal(crossing.gates.exit, true);
     assert.equal(crossing.gates.entry, false);
     await until('Müşteri caddeden ayrılmalı', s => !s.jobs.some(job => job.id === 1), 17000);
-    passed('Girişte geri teslim reddedildi, çıkıştaki mavi alanda +50 ödendi ve araç çıkıştan ayrıldı');
+    await page.locator('#objective').waitFor({ state: 'hidden', timeout: 2500 });
+    passed('Aynı araç rengiyle geri çağrıldı. Teslim onayından sonra +50 ödendi ve araç AYRILIYOR işaretiyle çıkıştan geçti');
 
     const suv = await until('İkinci müşteri SUV ile gelmeli', s => s.task === 'dropoff' && taskVehicle(s)?.asset === 'suv-luxury', 16000);
     await walkTo(6.18, taskVehicle(suv).z - 0.54);
@@ -331,8 +350,11 @@ try {
     await walkTo(6.3, taskVehicle(van).z - 0.81);
     await enter();
     await held(['w'], s => active(s).z < -2.25, 'Minibüs SUV’a yaklaşmalı');
-    const contact = await held(['w'], s => active(s).z < -2.70 && Math.abs(active(s).speed) < 0.10, 'Minibüs park edilmiş SUV’dan geçememeli');
-    assert.ok(active(contact).z > -3.5);
+    const contact = await held(['w'], s => Math.abs(active(s).speed) < 0.10, 'Minibüs park edilmiş SUV’a yaklaşınca durmalı');
+    const parkedSuv = contact.vehicles.find(vehicle => vehicle.id === taskVehicle(suv).id);
+    const stoppedVan = active(contact);
+    const gap = stoppedVan.z - stoppedVan.halfLength - (parkedSuv.z + parkedSuv.halfLength);
+    assert.ok(gap >= -0.01 && gap < 0.12, `Minibüs ile SUV arasındaki mesafe: ${gap}`);
     await held(['s', 'd'], s => active(s).z > -1.3 && Math.abs(active(s).yaw) > 0.15, 'Minibüs geri giderken yön değiştirmeli');
     await brake();
     passed('SUV ve minibüs sürüldü, doluluk ve araçlar arası çarpışma doğrulandı');

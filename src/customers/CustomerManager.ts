@@ -24,7 +24,7 @@ export interface CustomerJob {
 
 export type CustomerEvent =
   | { type: 'parked'; bay: number }
-  | { type: 'pickup'; bay: number }
+  | { type: 'pickup'; bay: number; vehicle: VehicleController }
   | { type: 'paid'; amount: number };
 
 export class CustomerManager {
@@ -104,7 +104,7 @@ export class CustomerManager {
       waiting.phase = 'pickup';
       waiting.fit = undefined;
       this.current = waiting;
-      this.notify({ type: 'pickup', bay: waiting.bay.id });
+      this.notify({ type: 'pickup', bay: waiting.bay.id, vehicle: waiting.vehicle });
       return;
     }
     if (this.clock < this.nextArrival || !this.parking.hasFreeBay) return;

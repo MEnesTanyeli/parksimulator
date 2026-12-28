@@ -11,7 +11,6 @@ const followDistance = 6.15;
 
 export class CameraController {
   readonly entity = new Entity('Player view');
-  readonly screenPoint = new Vec3();
   yaw: number = layout.playerStart.yaw;
   pitch: number = layout.playerStart.pitch;
   private yawTarget: number = layout.playerStart.yaw;
@@ -28,6 +27,7 @@ export class CameraController {
   private readonly focus = new Vec3();
   private readonly destination = new Vec3();
   private readonly delta = new Vec3();
+  private readonly screenPoint = new Vec3();
 
   constructor(app: AppBase, private readonly canvas: HTMLCanvasElement, private readonly collisions: CollisionWorld) {
     this.entity.addComponent('camera', {
@@ -104,16 +104,14 @@ export class CameraController {
     this.entity.lookAt(this.focus);
   }
 
-  project(target: Vec3): boolean {
+  project(target: Vec3): Vec3 {
     this.delta.sub2(target, this.entity.getPosition());
     const forward = this.entity.forward.dot(this.delta);
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     if (forward < 0.2) {
-      this.screenPoint.set(this.entity.right.dot(this.delta) >= 0 ? width + 100 : -100, height * 0.54, -1);
-      return false;
+      return this.screenPoint.set(this.entity.right.dot(this.delta) >= 0 ? width + 100 : -100, height * 0.54, -1);
     }
-    this.entity.camera!.worldToScreen(target, this.screenPoint, width, height);
-    return this.screenPoint.x > 33 && this.screenPoint.x < width - 33 && this.screenPoint.y > 145 && this.screenPoint.y < height - 115;
+    return this.entity.camera!.worldToScreen(target, this.screenPoint, width, height);
   }
 }

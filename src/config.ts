@@ -23,6 +23,7 @@ export const layout = {
   entry: { x: 8, z: 13.0 },
   exit: { x: -1.0, z: 13.0 },
   road: { nearLane: 19.7, farLane: 23.55 },
+  markers: { roofClearance: 0.24, returnBayHeight: 0.45 },
   playerStart: { x: 4.68, z: 5.93, yaw: -1.38, pitch: -0.04 },
 } as const;
 

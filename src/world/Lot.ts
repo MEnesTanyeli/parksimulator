@@ -118,10 +118,10 @@ export class Lot {
       this.occupiedLights.push(this.lampLines(bay.x, bay.z, bay.halfWidth, bay.halfLength, occupied));
     }
 
-    this.serviceBay(b, layout.intake, c.accent, 'ARAÇ ALMA', '#f1bb63', 1);
-    this.serviceBay(b, layout.returnBay, c.returnPaint, 'GERİ TESLİM', '#a0dfec', -1);
-    b.floor(this.pavementText('GİRİŞ', '#d5ccb3'), layout.entry.x, 0.012, 15.03, 2.25, 0.68);
-    b.floor(this.pavementText('ÇIKIŞ', '#d5ccb3'), layout.exit.x, 0.012, 10.63, 2.21, 0.67, 1, 1, Math.PI);
+    this.serviceBay(b, layout.intake, 'ARAÇ ALMA', 1);
+    this.serviceBay(b, layout.returnBay, 'GERİ TESLİM', -1);
+    b.floor(this.pavementText('GİRİŞ'), layout.entry.x, 0.012, 15.03, 2.25, 0.68);
+    b.floor(this.pavementText('ÇIKIŞ'), layout.exit.x, 0.012, 10.63, 2.21, 0.67, 1, 1, Math.PI);
     this.arrow(b, c.white, layout.entry.x, 16.37, -1);
     this.arrow(b, c.white, layout.exit.x, 11.75, 1);
 
@@ -133,7 +133,8 @@ export class Lot {
     b.finish();
   }
 
-  private serviceBay(b: StaticMesh, area: Footprint, paint: StandardMaterial, label: string, ink: string, approachSide: 1 | -1): void {
+  private serviceBay(b: StaticMesh, area: Footprint, label: string, approachSide: 1 | -1): void {
+    const paint = this.c.white;
     const start = area.z - area.halfLength;
     const end = area.z + area.halfLength;
     for (let z = start + 0.36; z < end; z += 0.71) {
@@ -145,7 +146,7 @@ export class Lot {
     for (let x = -area.halfWidth + 0.29; x <= area.halfWidth - 0.22; x += 0.355) {
       b.floor(paint, area.x + x, 0.007, approachEdge + approachSide * 0.25, 0.13, 0.37, 1, 1, -0.45);
     }
-    b.floor(this.pavementText(label, ink), area.x, 0.012, approachEdge + approachSide * 0.79, 3.54, 0.69, 1, 1,
+    b.floor(this.pavementText(label), area.x, 0.012, approachEdge + approachSide * 0.79, 3.54, 0.69, 1, 1,
       approachSide === 1 ? 0 : Math.PI);
   }
 
@@ -169,9 +170,9 @@ export class Lot {
     return entity;
   }
 
-  private pavementText(text: string, color: string): StandardMaterial {
+  private pavementText(text: string): StandardMaterial {
     return canvasMaterial(this.device, text, 512, 128, ctx => {
-      displayText(ctx, text, 256, 55, 101, color, 'center', 800);
+      displayText(ctx, text, 256, 55, 101, '#d5ccb3', 'center', 800);
     }, { alpha: true });
   }
 
@@ -292,8 +293,8 @@ export class Lot {
       displayText(ctx, 'KARAKÖY', 230, 111, 96, '#f7e8ce', 'left', 800);
       displayText(ctx, 'VALE OTOPARKI', 232, 197, 59, '#cfdbd2');
       ctx.fillStyle = '#dbaf5b88'; ctx.fillRect(39, 265, 562, 3);
-      displayText(ctx, 'GİRİŞ', 95, 313, 50, '#ecc36f', 'center', 700);
-      displayText(ctx, '←', 220, 310, 58, '#ecc36f', 'center');
+      displayText(ctx, 'GİRİŞ', 95, 313, 50, '#e0ddcb', 'center', 700);
+      displayText(ctx, '←', 220, 310, 58, '#e0ddcb', 'center');
       displayText(ctx, 'RIHTIM CD.', 599, 313, 46, '#e0ddcb', 'right');
     });
     b.sign(sign, x, 3.485, z + 0.097, 2.45, 1.442);
