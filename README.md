@@ -1,6 +1,6 @@
-# Parking Empire · Aşama 1
+# Parking Empire · Aşama 2
 
-Karaköy’de altı araçlık bir açık otoparkı yönettiğin masaüstü tarayıcı oyunu. Müşterinin aracını al, boş bir yere park et ve geri istendiğinde teslim ederek 50 oyun parası kazan.
+Karaköy’de altı araçlık bir açık otoparkı yönettiğin masaüstü tarayıcı oyunu. Araçları park et ve sahiplerine geri ver. Otomobil teslimi 50 $, büyük araç teslimi 80 $ kazandırır. Hizmet verdikçe seviye atlar ve otoparka yeni donanımlar alabilirsin.
 
 ## Çalıştırma
 
@@ -29,7 +29,13 @@ npm run dev
 2. Üstteki doluluk göstergesine bakıp boş bir park yeri seç. Aracı çizgilerin içinde, paralel ve kısa süre hareketsiz tut. Park onayı gelince in.
 3. Geri çağırma bildirimindeki renk ve park yeri numarasıyla aynı aracı bul. Aracı çıkış tarafındaki **GERİ TESLİM** alanına götür, çizgilere paralel dur ve `E` ile teslim et. Onaydan sonra aracın üstünde mavi çıkış oku ve **AYRILIYOR** yazısı görünür.
 
-Grafik ve gölge kalitesini ana menüden veya duraklatma menüsünden değiştirebilirsin. Ücret, bekleme süresi ve park toleransları `src/config.ts` içinde tanımlı.
+İkinci seviyede park puanı ve bahşiş açılır. Üçüncü seviyeden itibaren büyük araçlar gelebilir ve müşterilerin bekleme süresi işlemeye başlar. Aracı zamanında almazsan müşteri ayrılabilir. Geri teslim geciktiğinde müşteri aracı beklemeye devam eder ve memnuniyeti düşer.
+
+**Esc → Geliştirme mağazası** üzerinden güvenlik kamerası, içecek otomatı, aydınlatma ve yardımcı vale satın alabilirsin. Seviyesi ve fiyatı her kartta gösterilir. Kamera kurulduktan sonra kaydedilen olaylar şikâyet sırasında incelenebilir. Yardımcı valeyi mağazadan vardiyaya alabilir veya vardiyadan çıkarabilirsin.
+
+Vardiya 08:00’de başlar. Yaklaşık sekiz gerçek dakika sonra, 18:00’de yeni müşteri kabulü kapanır. Aydınlatma varsa 24:00’e kadar çalışabilirsin. Son araç ayrılınca vardiya raporu açılır. İlerleme ve açık müşteri işlemleri tarayıcıda saklanır. Onuncu seviyede ikinci otopark satın alma hakkı görünür.
+
+Grafik ve gölge kalitesini ana menüden veya duraklatma menüsünden değiştirebilirsin. Vardiya hızı, fiyatlar, seviye eşikleri ve park toleransları `src/config.ts` içinde tanımlı.
 
 ## Doğrulama
 
@@ -39,11 +45,9 @@ npm run build
 npm run test:browser
 ```
 
-Tarayıcı testi makinede kurulu Chrome’u açar ve üretim çıktısını gerçek WebGL2 bağlamında oynatır. Edge kullanmak için `PARKING_BROWSER_CHANNEL` ortam değişkenini `msedge` olarak ayarla. Test raporu ve 1920 × 1080 ekran görüntüleri `.test-output/` klasörüne yazılır.
+Tarayıcı testi makinede kurulu Chrome ile üretim çıktısını gerçek WebGL2 bağlamında oynatır. Test penceresini görmek için `PARKING_BROWSER_VISIBLE=1`, Edge kullanmak için `PARKING_BROWSER_CHANNEL=msedge` ortam değişkenini ayarla. Test raporu ve 1920 × 1080 ekran görüntüleri `.test-output/` klasörüne yazılır.
 
-Doğrulama hareket ve bakışı, yaya ve araç çarpışmalarını, üç aracın sürüşünü, doğru ve yanlış parkı, duraklatmayı ve araç üstü giriş ve çıkış işaretlerini kapsar. Çıkış tarafındaki alanda onaylanan teslim 50 oyun parası kazandırır. Tekrarlanan etkileşim bakiyeyi değiştirmez.
-
-GTX 1050 Ti ve Ryzen 5 2600 üzerinde, Chrome ve WebGL2 ile 1920 × 1080 yüksek ayarda yapılan 6 saniyelik takip kamerası ölçümü yaklaşık 75 FPS verdi. Kare sürelerinin %95’i 13,4 ms veya altında kaldı. Ana JavaScript paketi yaklaşık 346 kB gzip boyutunda. Vite bu paket için parça boyutu uyarısı veriyor.
+Doğrulama temel vale döngüsünü, hizmet ve hasar kurallarını, farklı seviyelerdeki müşteri işlemlerini, mağazayı, vardiyayı ve tekrar yüklemede ödeme kaydını kapsar.
 
 ## Ekran görüntüleri
 

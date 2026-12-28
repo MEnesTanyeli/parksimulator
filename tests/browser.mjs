@@ -4,6 +4,7 @@ import { cpus, release } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { gameConfig, layout } from '../src/config.ts';
 
 const output = '.test-output';
 const viewport = { width: 1920, height: 1080 };
@@ -22,10 +23,14 @@ const address = server.httpServer.address();
 const origin = `http://127.0.0.1:${address.port}`;
 
 try {
-  const browser = await chromium.launch({ channel, headless: false });
+  const browser = await chromium.launch({ channel, headless: process.env.PARKING_BROWSER_VISIBLE !== '1' });
   try {
     const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1 });
     await context.addInitScript(() => {
+      if (location.hash.startsWith('#save=')) {
+        localStorage.setItem('parking-empire-business-test', decodeURIComponent(location.hash.slice(6)));
+        history.replaceState(null, '', location.pathname + location.search);
+      }
       let tones = 0;
       const original = OscillatorNode.prototype.start;
       OscillatorNode.prototype.start = function (...args) {
@@ -58,6 +63,26 @@ try {
     const taskVehicle = s => s.vehicles.find(vehicle => vehicle.id === s.jobs.find(job => job.phase === s.task)?.vehicle);
     const roofMarker = (kind, label) => page.locator(`#objective[data-kind="${kind}"][data-side=""]`)
       .getByText(label, { exact: true });
+
+    const service = changes => ({ patience: 0, intakeWait: 0, returnWait: 0, quality: 100, entryDamage: null,
+      entryRecorded: false, impacts: [], complaintChecked: false, ...changes });
+    const job = (id, vehicle, phase, area, options = {}) => ({
+      id, vehicle, phase, pose: { x: area.x, z: area.z, yaw: 0 }, bay: null, occupied: false,
+      readyAt: 0, waitSince: 0, service: service(), seed: 23, entryLogged: true, routeDistance: 0, ...options,
+    });
+    let scenario = 0;
+    async function seedShift({ level, balance = 0, owned = [], assistant = false, clock = 0, current = null, jobs = [] }) {
+      const data = { version: 2, balance, xp: gameConfig.progression.xpThresholds[level - 1], day: 1, nextId: 10,
+        ledger: [], owned, assistant, assistantWorked: assistant, shiftFinished: false,
+        active: { clock, nextArrival: 10_000, current, jobs } };
+      await page.goto(origin + '/?test&scenario=' + (++scenario) + '#save=' + encodeURIComponent(JSON.stringify(data)));
+      await page.locator('#start').waitFor({ state: 'visible', timeout: 25000 });
+      await page.locator('#start').focus();
+      await page.keyboard.press('Enter');
+      if (jobs.find(entry => entry.id === current)?.phase !== 'dispute' && (jobs.length || clock < 480 || owned.includes('lighting'))) {
+        await until('Kayıt yüklendi ve fare kilidi hazır', s => s.mode === 'play' && s.pointerLocked && s.clock >= clock + 0.24);
+      }
+    }
 
     async function until(description, predicate, timeout = 6000) {
       const start = Date.now();
@@ -328,10 +353,11 @@ try {
     assert.equal(crossing.gates.exit, true);
     assert.equal(crossing.gates.entry, false);
     await until('Müşteri caddeden ayrılmalı', s => !s.jobs.some(job => job.id === 1), 17000);
-    await page.locator('#objective').waitFor({ state: 'hidden', timeout: 2500 });
     passed('Aynı araç rengiyle geri çağrıldı. Teslim onayından sonra +50 ödendi ve araç AYRILIYOR işaretiyle çıkıştan geçti');
 
-    const suv = await until('İkinci müşteri SUV ile gelmeli', s => s.task === 'dropoff' && taskVehicle(s)?.asset === 'suv-luxury', 16000);
+    await seedShift({ level: 3, current: 2, jobs: [job(2, 2, 'dropoff', layout.intake)] });
+    const suv = await until('Seviye 3 SUV teslim alma', s => s.task === 'dropoff' && taskVehicle(s)?.asset === 'suv-luxury');
+    await page.locator('#objective-wait').waitFor({ state: 'visible' });
     await walkTo(6.18, taskVehicle(suv).z - 0.54);
     await enter();
     await held(['w'], s => active(s).z < -3.15, 'SUV ilerlemeli');
@@ -344,9 +370,11 @@ try {
     await until('SUV seçilen boş alanda kabul edilmeli', s => s.bays[5].state === 'occupied' && s.bays[4].state === 'empty');
     await page.keyboard.press('e');
     await until('SUV’dan inilmeli', s => !s.driving);
-    await walkTo(5.25, -4.2);
-    await walkTo(5.25, 5.75);
-    const van = await until('Üçüncü müşteri minibüs ile gelmeli', s => s.task === 'dropoff' && taskVehicle(s)?.asset === 'van', 16000);
+    await seedShift({ level: 3, current: 3, jobs: [
+      job(2, 2, 'parked', layout.bays[5], { bay: 6, occupied: true, readyAt: 90 }),
+      job(3, 3, 'dropoff', layout.intake),
+    ] });
+    const van = await until('Seviye 3 minibüs teslim alma', s => s.task === 'dropoff' && taskVehicle(s)?.asset === 'van');
     await walkTo(6.3, taskVehicle(van).z - 0.81);
     await enter();
     await held(['w'], s => active(s).z < -2.25, 'Minibüs SUV’a yaklaşmalı');
@@ -355,6 +383,10 @@ try {
     const stoppedVan = active(contact);
     const gap = stoppedVan.z - stoppedVan.halfLength - (parkedSuv.z + parkedSuv.halfLength);
     assert.ok(gap >= -0.01 && gap < 0.12, `Minibüs ile SUV arasındaki mesafe: ${gap}`);
+    await forSeconds(['w'], 0.6);
+    const impactCounts = await page.evaluate(() => JSON.parse(localStorage.getItem('parking-empire-business-test'))
+      .active.jobs.map(job => job.service.impacts.length));
+    assert.deepEqual(impactCounts, [1, 1]);
     await held(['s', 'd'], s => active(s).z > -1.3 && Math.abs(active(s).yaw) > 0.15, 'Minibüs geri giderken yön değiştirmeli');
     await brake();
     passed('SUV ve minibüs sürüldü, doluluk ve araçlar arası çarpışma doğrulandı');
@@ -385,9 +417,72 @@ try {
     });
     const end = await state();
     assert.equal(end.glError, 0);
+    passed(`Yüksek ayarda sürüş kamerası ölçümü ${round(report.performance.fps)} FPS`);
+    await seedShift({ level: 3, clock: 12, current: 4, jobs: [job(4, 1, 'dropoff', layout.intake, {
+      waitSince: 2, service: service({ patience: 2 }),
+    })] });
+    await until('Aceleci müşteri süre bitince ayrılır', s => s.task === 'departing');
+    await until('Bekleme süresi dolan müşteri çıkışı tamamlar', s => !s.jobs.length, 26000);
+    assert.equal((await state()).money, 0);
+    passed('Müşterinin aracı zamanında alınmazsa ödeme yapılmadan çıkıştan ayrıldı');
+
+    const dispute = changes => job(4, 2, 'dispute', layout.returnBay, {
+      pose: { x: layout.returnBay.x, z: layout.returnBay.z, yaw: Math.PI },
+      bay: 6, service: service({ complaint: { amount: 15 }, complaintChecked: true, ...changes }),
+    });
+    await seedShift({ level: 4, balance: 600, current: 4, jobs: [dispute({ quality: 45 })] });
+    await page.locator('#complaint-dialog[open]').waitFor();
+    assert.equal(await page.locator('#camera-evidence').isVisible(), false);
+    await page.locator('#complaint-pay').click();
+    await until('Kamerasız tazminat bir defa düşmeli', s => s.money === 665);
+    await seedShift({ level: 5, balance: 600, owned: ['camera'], current: 4, jobs: [
+      dispute({ entryRecorded: true, entryDamage: 'light' }),
+    ] });
+    await page.locator('#camera-evidence summary').click();
+    await page.getByText('Karşılaştırma: Otoparkta yeni hasar kaydı yok.').waitFor();
+    await screenshot('kamera-incelemesi');
+    await page.locator('#complaint-deny').click();
+    const reviewed = await until('Kamera ile reddedilen itirazda büyük araç ücreti ödenmeli', s => s.money >= 680);
+    await page.reload();
+    await page.locator('#start').waitFor({ state: 'visible' });
+    await page.locator('#start').focus();
+    await page.keyboard.press('Enter');
+    await until('Tekrar yükleme sonrasında ödeme ve XP aynen kalmalı', s => s.money === reviewed.money && s.xp === reviewed.xp);
+    assert.equal(await page.locator('#complaint-dialog').isVisible(), false);
+    passed('Kamerasız ve kameralı şikâyet, 80 $ SUV ücreti ve tekrar yüklemede tek ödeme doğrulandı');
+
+    await seedShift({ level: 7, balance: 900, clock: 470 });
+    await until('Gündüz vardiyası başlamalı', s => s.mode === 'play');
+    await page.keyboard.press('Escape');
+    await page.locator('#open-shop').click();
+    assert.equal(await page.locator('[data-upgrade=assistant]').isDisabled(), true);
+    await screenshot('gelistirme-magazasi');
+    await page.locator('[data-upgrade=lighting]').click();
+    await page.locator('#shop-dialog form button').click();
+    await page.locator('#resume').focus();
+    await page.keyboard.press('Enter');
+    await until('Aydınlatma alındığında 18.00 sonrasında kabul devam etmeli', s => s.clock >= 480 && s.money === 150 && s.accepting, 18000);
+    await seedShift({ level: 7, clock: 481, current: 5, jobs: [
+      job(5, 1, 'pickup', layout.bays[5], { bay: 6, occupied: true, waitSince: 440 }),
+    ] });
+    await until('Kapanıştan sonra geciken araç sahibinin aracı beklemeye devam etmeli', s => s.clock > 481.1 && !s.accepting && s.task === 'pickup');
+    await seedShift({ level: 7, clock: 481 });
+    await page.locator('#report-dialog[open]').waitFor();
+    await screenshot('vardiya-raporu');
+    await page.locator('#next-shift').click();
+    await until('Yeni vardiya ertesi gün sabah başlamalı', s => s.day === 2 && s.clock < 3 && s.accepting);
+    passed('Seviye kilidi, mağaza bakiyesi, gece vardiyası, geciken teslim ve ertesi gün doğrulandı');
+
+    await seedShift({ level: 9, balance: 1000, owned: ['assistant'], assistant: true, current: 6, jobs: [
+      job(6, 3, 'dropoff', layout.intake, { waitSince: -5 }),
+    ] });
+    await until('Yardımcı vale minibüsü üstlenmeli', s => s.assistantBusy && s.task === 'parking');
+    await until('Yardımcı vale minibüsü park etmeli', s => s.occupied === 1 && s.jobs[0]?.phase === 'parked', 18000);
+    await until('Yardımcı vale minibüsü park yerinden almalı', s => s.assistantBusy && s.task === 'pickup', 21000);
+    await until('Yardımcı vale teslim ödemesini tamamlamalı', s => s.money >= 1080, 25000);
+    passed('Yardımcı vale minibüsü mevcut sahnede park edip teslim etti');
     assert.deepEqual(errors, []);
     report.warnings = warnings;
-    passed(`Yüksek ayarda sürüş kamerası ölçümü ${round(report.performance.fps)} FPS`);
   } finally {
     await browser.close();
   }
