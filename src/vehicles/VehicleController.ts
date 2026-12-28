@@ -1,5 +1,5 @@
 import { Entity, math, type StandardMaterial } from 'playcanvas';
-import type { VehicleSpec } from '../config.ts';
+import { gameConfig, vehicleClasses, type VehicleSpec } from '../config.ts';
 import { angleDelta, approach, clamp, createBox, overlapsCircle, RAD_TO_DEG, setBoxPose, TAU, type Box } from '../math.ts';
 import type { GameInput } from '../player/Input.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
@@ -11,6 +11,8 @@ export class VehicleController {
   readonly viewPose = { x: 0, z: 0, yaw: 0, speed: 0 };
   speed = 0;
   steering = 0;
+  private contact: Box | 'boundary' | null = null;
+  private contactCooldown = 0;
   private wheelAngle = 0;
   private directionWait = 0;
   private readonly previousPose = { x: 0, z: 0, yaw: 0, speed: 0, steering: 0, wheelAngle: 0 };
@@ -67,6 +69,8 @@ export class VehicleController {
     this.root.enabled = true;
     this.place(x, z, yaw);
     this.wheelAngle = 0;
+    this.contact = null;
+    this.contactCooldown = 0;
     this.stop();
     this.beginStep();
     this.syncView(1);
@@ -96,33 +100,44 @@ export class VehicleController {
     return true;
   }
 
-  drive(dt: number, input: GameInput): void {
+  drive(dt: number, input: GameInput, onImpact?: (speed: number, other: Box | 'boundary') => void): void {
+    const handling = vehicleClasses[this.spec.category];
     const throttle = input.forward;
     this.directionWait = Math.max(0, this.directionWait - dt);
     if (input.handbrake) {
-      this.speed = approach(this.speed, 0, 15 * dt);
+      this.speed = approach(this.speed, 0, handling.handbrake * dt);
     } else if (throttle * this.speed < 0) {
-      this.speed = approach(this.speed, 0, 10.8 * dt);
+      this.speed = approach(this.speed, 0, handling.brake * dt);
       this.directionWait = 0.14;
     } else if (throttle && this.directionWait === 0) {
-      const target = throttle > 0 ? this.spec.maxSpeed : -4.2;
-      const acceleration = throttle > 0 ? this.spec.acceleration : 3.6;
+      const target = throttle > 0 ? this.spec.maxSpeed : -handling.reverseSpeed;
+      const acceleration = throttle > 0 ? this.spec.acceleration : handling.reverseAcceleration;
       this.speed = approach(this.speed, target, acceleration * dt);
     } else {
-      this.speed = approach(this.speed, 0, 3.9 * dt);
+      this.speed = approach(this.speed, 0, handling.coast * dt);
     }
 
     const grip = 1 - 0.53 * clamp(Math.abs(this.speed) / this.spec.maxSpeed, 0, 1);
-    this.steering = approach(this.steering, -input.steer * 0.67 * grip, dt * 3.9);
+    this.steering = approach(this.steering, -input.steer * handling.steering * grip, dt * handling.steeringRate);
     const distance = this.speed * dt;
     const yaw = this.yaw + distance / this.spec.wheelbase * Math.tan(this.steering);
     const midYaw = (yaw + this.yaw) * 0.5;
-    if (distance === 0) return;
-    if (this.tryMove(this.x - Math.sin(midYaw) * distance, this.z - Math.cos(midYaw) * distance, yaw, null)) {
-      this.wheelAngle = (this.wheelAngle - distance / this.spec.wheelRadius) % TAU;
-    } else {
+    const x = this.x - Math.sin(midYaw) * distance;
+    const z = this.z - Math.cos(midYaw) * distance;
+    setBoxPose(this.probe, x, z, yaw);
+    const hit = distance === 0 ? null : this.collisions.vehicleContact(this.probe, this.box);
+    if (hit) {
+      if (this.contact !== hit) onImpact?.(Math.abs(this.speed), hit);
+      this.contact = hit;
+      this.contactCooldown = gameConfig.service.contactResetSeconds;
       this.speed = 0;
+      return;
     }
+    this.contactCooldown -= dt;
+    if (this.contactCooldown <= 0) this.contact = null;
+    if (distance === 0) return;
+    this.place(x, z, yaw);
+    this.wheelAngle = (this.wheelAngle - distance / this.spec.wheelRadius) % TAU;
   }
 
   follow(x: number, z: number, yaw: number, speed: number, yawRate: number, dt: number, player: PlayerController | null): boolean {

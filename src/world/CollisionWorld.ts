@@ -30,14 +30,18 @@ export class CollisionWorld {
   }
 
   blocksVehicle(candidate: Box, ownBox: Box): boolean {
-    if (Math.abs(candidate.x) > 43 || candidate.z < -13 || candidate.z > 25.7) return true;
+    return this.vehicleContact(candidate, ownBox) !== null;
+  }
+
+  vehicleContact(candidate: Box, ownBox: Box): Box | 'boundary' | null {
+    if (Math.abs(candidate.x) > 43 || candidate.z < -13 || candidate.z > 25.7) return 'boundary';
     for (const box of this.obstacles) {
-      if (box.enabled && overlapsBox(candidate, box)) return true;
+      if (box.enabled && overlapsBox(candidate, box)) return box;
     }
     for (const box of this.vehicles) {
-      if (box.enabled && box !== ownBox && overlapsBox(candidate, box)) return true;
+      if (box.enabled && box !== ownBox && overlapsBox(candidate, box)) return box;
     }
-    return false;
+    return null;
   }
 
   // Slab clipping follows the Mafia prototype's chase-camera ray, using local obstacle axes.

@@ -1,5 +1,5 @@
 import { gameConfig, layout } from '../config.ts';
-import { createBox, overlapsBox, type Box, type Footprint } from '../math.ts';
+import { clamp, createBox, overlapsBox, type Box, type Footprint } from '../math.ts';
 
 export type BayState = 'empty' | 'occupied';
 export type Fit = 'aligned' | 'angle' | 'outside' | 'moving';
@@ -24,6 +24,16 @@ export function fitInBay(vehicle: ParkingVehicle, bay: Footprint): Fit {
   if (Math.abs(x - bay.x) + envelopeX > bay.halfWidth + 0.04
     || Math.abs(z - bay.z) + envelopeZ > bay.halfLength + 0.04) return 'outside';
   return Math.abs(vehicle.speed) <= gameConfig.stoppedSpeed ? 'aligned' : 'moving';
+}
+
+export function parkingQuality(vehicle: ParkingVehicle, bay: Footprint): number {
+  if (fitInBay(vehicle, bay) !== 'aligned') return 0;
+  const { x, z, cos, halfWidth, halfLength } = vehicle.box;
+  const offsetX = Math.abs(x - bay.x) / Math.max(0.04, bay.halfWidth - halfWidth);
+  const offsetZ = Math.abs(z - bay.z) / Math.max(0.04, bay.halfLength - halfLength);
+  const angle = Math.acos(clamp(Math.abs(cos), 0, 1)) / gameConfig.parkingAngle;
+  const movement = Math.abs(vehicle.speed) / gameConfig.stoppedSpeed;
+  return Math.round(clamp(100 - 23 * offsetX - 23 * offsetZ - 28 * angle - 6 * movement, 0, 100));
 }
 
 export class ParkingManager {
