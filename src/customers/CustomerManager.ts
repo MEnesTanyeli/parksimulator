@@ -1,4 +1,4 @@
-import { gameConfig, layout } from '../config.ts';
+import { gameConfig, layout, type VehicleSpec } from '../config.ts';
 import { angleDelta, approach, overlapsCircle, type Box } from '../math.ts';
 import { fitInBay, parkingQuality, type Fit, type ParkingBay, type ParkingManager } from '../parking/ParkingManager.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
@@ -64,6 +64,7 @@ export class CustomerManager {
   current: CustomerJob | null = null;
   clock = 0;
   private nextArrival: number = gameConfig.progression.firstArrival;
+  private pendingVehicle?: number;
   private nextSave = 2;
   private readonly desiredPose: RoutePose = { x: 0, z: 0, yaw: 0 };
   private readonly incoming = arrivalRoute();
@@ -284,14 +285,32 @@ export class CustomerManager {
       || this.waiting >= gameConfig.progression.maxWaiting) return;
 
     const level = this.economy.level;
-    const mix = gameConfig.progression.largeChance[level - 1];
-    const large = this.random() < mix;
-    const variant = this.random();
-    const fits = (vehicle: VehicleController) => this.parking.fitsEmptyBay(vehicle)
-      && [layout.intake, layout.returnBay].every(area => vehicle.spec.halfWidth <= area.halfWidth && vehicle.spec.halfLength <= area.halfLength);
-    const vehicle = (large ? this.vehicles.available('large', variant, fits) : undefined)
-      ?? this.vehicles.available('car', variant, fits);
-    if (!vehicle) return;
+    const fits = (spec: VehicleSpec) => this.parking.fitsEmptyBay(spec)
+      && [layout.intake, layout.returnBay].every(area => spec.halfWidth <= area.halfWidth && spec.halfLength <= area.halfLength);
+    let vehicle: VehicleController | undefined;
+    if (this.pendingVehicle !== undefined) {
+      const prepared = this.vehicles.get(this.pendingVehicle);
+      if (!prepared) return;
+      this.pendingVehicle = undefined;
+      if (this.vehicles.isEnabled(prepared) && !prepared.active && fits(prepared.spec)) vehicle = prepared;
+    }
+    if (!vehicle) {
+      const large = this.random() < gameConfig.progression.largeChance[level - 1];
+      const variant = this.random();
+      const primary = large ? 'large' : 'car';
+      const secondary = large ? 'car' : 'large';
+      const id = this.vehicles.available(primary, variant, fits) ?? this.vehicles.available(secondary, variant, fits);
+      if (id === undefined) return;
+      vehicle = this.vehicles.get(id);
+      if (!vehicle) {
+        this.pendingVehicle = id;
+        void this.vehicles.load(id).catch(error => {
+          console.error(`Müşteri aracı hazırlanamadı (${id}).`, error);
+          if (this.pendingVehicle === id) this.pendingVehicle = undefined;
+        });
+        return;
+      }
+    }
     this.incoming.sample(0, this.desiredPose);
     vehicle.activate(this.desiredPose.x, this.desiredPose.z, this.desiredPose.yaw);
     this.current = {
@@ -384,7 +403,7 @@ export class CustomerManager {
     this.clock = saved.clock;
     this.nextArrival = saved.nextArrival;
     for (const entry of saved.jobs) {
-      const vehicle = this.vehicles.all.find(car => car.id === entry.vehicle);
+      const vehicle = this.vehicles.get(entry.vehicle);
       if (!vehicle) continue;
       const bay = this.parking.bays.find(slot => slot.id === entry.bay) ?? null;
       vehicle.activate(entry.pose.x, entry.pose.z, entry.pose.yaw);
@@ -397,6 +416,7 @@ export class CustomerManager {
 
   newShift(): void {
     this.economy.nextShift();
+    this.pendingVehicle = undefined;
     this.clock = 0;
     this.nextArrival = gameConfig.progression.firstArrival;
     this.save();

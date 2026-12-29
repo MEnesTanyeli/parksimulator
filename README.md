@@ -11,14 +11,14 @@ npm ci
 npm run dev
 ```
 
-[Yerel oyunu aç](http://127.0.0.1:5173/) ve **Vardiyaya başla** düğmesine bas. Üretim çıktısını denemek için `npm run build` ve `npm run preview` komutlarını kullan. `dist/` bir statik web sunucusundan servis edilebilir. Modeller, yazı tipleri ve gökyüzü yerel olarak sunulur.
+[Yerel oyunu aç](http://127.0.0.1:5173/) ve **Vardiyaya başla** düğmesine bas. Üretim çıktısını denemek için `npm run build` ve `npm run preview` komutlarını kullan. `dist/` bir statik web sunucusundan servis edilebilir. Çevre modelleri, yazı tipleri ve gökyüzü yerel olarak sunulur. Oyun ayarları > Araç filosu bölümünden yeni müşteri araçlarını seçebilirsin.
 
-### Aşama 3 sedan önizlemesi
+### Aşama 3 araç paketi
 
-`car/low_poly_sedans_11_cars_pack.glb` elindeyse aşağıdaki komut pilot sedanı hazırlar. Ardından `npm run dev` ile yerel oyunu açabilirsin. [Aşama 3 araç raporu](docs/ASAMA_3.md)
+`car/low_poly_sedans_11_cars_pack.glb` elindeyse aşağıdaki komut 11 modeli hazırlar. Yerel oyunda modeller müşteri araçlarına atanır ve gerektiğinde yüklenir. Limuzin üçüncü seviyeden itibaren büyük araç olarak gelebilir. [Aşama 3 araç raporu](docs/ASAMA_3.md)
 
 ```sh
-node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/prepare-pilot-sedan.mjs
+node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/prepare-car-pack.mjs
 npm run dev
 ```
 
@@ -42,7 +42,7 @@ npm run dev
 
 **Esc → Geliştirme mağazası** üzerinden güvenlik kamerası, içecek otomatı, aydınlatma ve yardımcı vale satın alabilirsin. Seviyesi ve fiyatı her kartta gösterilir. Kamera kurulduktan sonra kaydedilen olaylar şikâyet sırasında incelenebilir. Yardımcı valeyi mağazadan vardiyaya alabilir veya vardiyadan çıkarabilirsin.
 
-Vardiya 08:00’de başlar. Yaklaşık sekiz gerçek dakika sonra, 18:00’de yeni müşteri kabulü kapanır. Aydınlatma varsa 24:00’e kadar çalışabilirsin. Son araç ayrılınca vardiya raporu açılır. İlerleme ve açık müşteri işlemleri tarayıcıda saklanır. Onuncu seviyede ikinci otopark satın alma hakkı görünür.
+Vardiya 08:00’de başlar. Yaklaşık sekiz gerçek dakika sonra, 18:00’de yeni müşteri kabulü kapanır ve araç farları otomatik yanar. Aydınlatma varsa 24:00’e kadar çalışabilirsin. Son araç ayrılınca vardiya raporu açılır. İlerleme ve açık müşteri işlemleri tarayıcıda saklanır. Onuncu seviyede ikinci otopark satın alma hakkı görünür.
 
 Grafik ve gölge kalitesini ana menüden veya duraklatma menüsünden değiştirebilirsin. Vardiya hızı, fiyatlar, seviye eşikleri ve park toleransları `src/config.ts` içinde tanımlı.
 

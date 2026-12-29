@@ -245,7 +245,7 @@ kbd {
   position: absolute; inset: 0; display: grid; place-items: center; z-index: 3;
   background: #0d171dc2; backdrop-filter: blur(6px); padding: 18px;
 }
-.dialog-panel { width: min(100%, 435px); padding: 28px; border-radius: 8px; background: #1a2a2e; border: 1px solid #e6d4a54a; box-shadow: 0 16px 50px #06111488; }
+.dialog-panel { width: min(100%, 435px); max-height: calc(100vh - 36px); overflow-y: auto; padding: 28px; border-radius: 8px; background: #1a2a2e; border: 1px solid #e6d4a54a; box-shadow: 0 16px 50px #06111488; }
 .dialog-panel h2 { font: 800 55px/0.98 var(--display); margin: 13px 0 23px; letter-spacing: -0.01em; }
 .dialog-buttons { display: grid; gap: 8px; }
 .graphics { display: grid; gap: 14px; }
@@ -254,6 +254,19 @@ kbd {
 .segments button { flex: 1; border: 0; border-radius: 3px; background: transparent; min-height: 36px; font-size: 12px; }
 .segments button:hover { background: #344349; }
 .segments button[aria-pressed='true'] { background: var(--sand); color: var(--ink); font-weight: 730; }
+.fleet-settings { gap: 5px; }
+.fleet-heading { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+.fleet-heading output { color: var(--sand); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fleet-note { margin: 0; color: var(--faint); font-size: 11px; line-height: 1.4; }
+.vehicle-options { display: grid; gap: 5px; max-height: min(38vh, 355px); overflow-y: auto; padding: 1px 4px 1px 1px; }
+.fleet-option { min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 10px; border: 1px solid var(--edge); border-radius: 4px; background: #132023; text-align: left; }
+.fleet-option[aria-pressed='true'] { border-color: #efb65391; background: #293333; }
+.fleet-option[aria-pressed='false'] { color: #c2cbc6; opacity: .72; }
+.fleet-copy { min-width: 0; display: grid; gap: 2px; }
+.fleet-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.fleet-copy small { color: var(--faint); font-size: 10px; }
+.fleet-state { min-width: 46px; color: var(--faint); text-align: right; font-size: 10px; }
+.fleet-option[aria-pressed='true'] .fleet-state { color: var(--sand); font-weight: 700; }
 .back { justify-self: start; margin-top: 4px; min-height: 39px; }
 
 .business-dialog {

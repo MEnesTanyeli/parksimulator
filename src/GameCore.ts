@@ -1,5 +1,5 @@
 import { FILLMODE_NONE, RESOLUTION_FIXED, Vec3, type AppBase, type WebglGraphicsDevice } from 'playcanvas';
-import { gameConfig, graphicsPresets, layout, type Upgrade } from './config.ts';
+import { fleetChoices, gameConfig, graphicsPresets, layout, type Upgrade } from './config.ts';
 import type { AssetManager } from './assets/AssetManager.ts';
 import { GameAudio } from './audio/GameAudio.ts';
 import { CustomerManager, type CustomerEvent, type JobPhase } from './customers/CustomerManager.ts';
@@ -50,7 +50,8 @@ export class GameCore {
       setItem: (key, value) => window.localStorage.setItem(key, value),
     }, testing ? saveKey + '-test' : saveKey);
     this.world = new WorldManager(app, assets);
-    this.vehicles = new VehicleManager(this.world.root, assets, this.world.collisions, this.world.contactShadow);
+    this.vehicles = new VehicleManager(this.world.root, assets, this.world.collisions, this.world.contactShadow,
+      key => this.ui.vehicleEnabled(key));
     this.player = new PlayerController(this.world.collisions);
     this.camera = new CameraController(app, ui.canvas, this.world.collisions);
     this.customers = new CustomerManager(this.vehicles, this.parking, this.economy, event => this.onCustomerEvent(event));
@@ -63,7 +64,8 @@ export class GameCore {
     this.vehicles.showMenuVehicles();
     this.ui.createSlots(this.parking.bays.length);
     if (this.economy.active || this.economy.finished) this.ui.continueLabel();
-    this.ui.connect(() => this.play(), () => this.play(), () => this.applyGraphics());
+    this.ui.connect(() => this.play(), () => this.play(), () => this.applyGraphics(),
+      fleetChoices.filter(choice => !choice.model || assets.hasLocalModel(choice.model)));
     app.setCanvasFillMode(FILLMODE_NONE);
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('pagehide', () => { if (this.mode !== 'intro') this.customers.save(); });
@@ -81,6 +83,10 @@ export class GameCore {
     if (testing) {
       Object.defineProperty(window, '__parkingTest', { value: () => this.snapshot() });
     }
+  }
+
+  async loadSavedVehicles(): Promise<void> {
+    await Promise.all((this.economy.active?.jobs ?? []).map(job => this.vehicles.load(job.vehicle)));
   }
 
   private play(): void {
@@ -198,9 +204,9 @@ export class GameCore {
       this.accumulator -= step;
       if (this.customers.hasComplaint) break;
     }
-    this.vehicles.syncView(this.accumulator / step, shiftHour(this.customers.clock) >= gameConfig.shift.close);
-    this.camera.update(frameDt, this.input, this.player, driving);
     const job = this.customers.current;
+    this.vehicles.syncView(this.accumulator / step, shiftHour(this.customers.clock) >= gameConfig.shift.close, driving ?? job?.vehicle ?? null);
+    this.camera.update(frameDt, this.input, this.player, driving);
     const npcVehicle = job && (job.route || this.customers.assistantBusy) ? job.vehicle : null;
     const playerVehicle = driving && this.customers.canDrive(driving) ? driving : null;
     const throttle = this.input.handbrake ? 0 : Math.abs(this.input.forward);
@@ -339,6 +345,7 @@ export class GameCore {
       money: this.economy.balance, xp: this.economy.xp, level: this.economy.level, day: this.economy.day,
       accepting: this.customers.accepting, assistantBusy: this.customers.assistantBusy,
       occupied: this.parking.occupied,
+      headlightVehicle: this.vehicles.headlightVehicleId,
       bays: this.parking.bays.map(({ id, state, customer }) => ({ id, state, customer })),
       task: this.customers.current?.phase ?? null,
       gates: { entry: this.world.lot.entry.open, exit: this.world.lot.exit.open },
@@ -346,6 +353,7 @@ export class GameCore {
         vehicle: job.vehicle.id, fit: job.fit, readyAt: job.readyAt, quality: job.service.quality, wait: this.customers.wait(job) })),
       vehicles: this.vehicles.all.filter(vehicle => vehicle.active).map(vehicle => ({ id: vehicle.id,
         asset: vehicle.spec.asset, label: vehicle.label, visual: vehicle.visual.snapshot(),
+        headlights: vehicle.visual.headlightIntensity,
         x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw, speed: vehicle.speed,
         halfLength: vehicle.box.halfLength })),
     };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { gameConfig, layout, vehicleClasses, vehicleSpecs } from '../src/config.ts';
+import { extraSedans, gameConfig, layout, sedanSpec, vehicleClasses, vehicleSpecs } from '../src/config.ts';
 import { complaintEvidence, damageAt, makeComplaint, resolveService, rollTip } from '../src/customers/ServiceRules.ts';
 import { createBox, setBoxPose } from '../src/math.ts';
 import { parkingQuality } from '../src/parking/ParkingManager.ts';
@@ -11,10 +11,12 @@ import { valetPath } from '../src/vehicles/ValetPath.ts';
 const service = () => ({ patience: 1, intakeWait: 1, returnWait: 3, quality: 100,
   entryDamage: 'light', entryRecorded: true, impacts: [], complaintChecked: false });
 
-test('Üç mevcut model iki yönde bütün park ve teslim alanlarına sığar', () => {
+const fleet = [...vehicleSpecs, ...extraSedans.map(model => sedanSpec(model))];
+
+test('Araç filosu iki yönde bütün park ve teslim alanlarına sığar', () => {
   assert.equal(vehicleClasses.car.fee, 50);
   assert.equal(vehicleClasses.large.fee, 80);
-  for (const spec of vehicleSpecs) {
+  for (const spec of fleet) {
     for (const area of [...layout.bays, layout.intake, layout.returnBay]) {
       const vehicle = { box: createBox(area.x, area.z, spec.halfWidth, spec.halfLength), speed: 0 };
       assert.equal(parkingQuality(vehicle, area), 100);
@@ -111,10 +113,12 @@ test('Normal vardiya sekiz dakikada kapanır; gece kabulü aydınlatma ister', (
   assert.equal(shiftTime(shiftHour(770)), '24:00');
 });
 
-test('Yardımcı vale üç modelle park ve geri teslim için manevra bulur', () => {
-  for (const spec of vehicleSpecs) {
+test('Yardımcı vale filo modelleriyle park ve geri teslim için manevra bulur', () => {
+  for (const spec of fleet) {
     const outbound = valetPath({ ...layout.intake, yaw: 0 }, layout.bays[5], 0, spec, () => false, layout.assistantDrivingArea);
+    assert.ok(outbound, spec.asset + ' park manevrası');
     const returned = valetPath(outbound.at(-1), layout.returnBay, Math.PI, spec, () => false, layout.assistantDrivingArea);
+    assert.ok(returned, spec.asset + ' teslim manevrası');
     for (const [path, goal] of [[outbound, layout.bays[5]], [returned, layout.returnBay]]) {
       const pose = path.at(-1);
       const box = createBox(pose.x, pose.z, spec.halfWidth, spec.halfLength, pose.yaw);

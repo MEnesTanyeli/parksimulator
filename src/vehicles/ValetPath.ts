@@ -16,6 +16,7 @@ export function valetPath(start: RoutePose, goal: Footprint, yaw: number, spec: 
   const step = 0.72;
   const subdivision = 4;
   const maxSteer = vehicleClasses[spec.category].steering;
+  const searchLimit = 11000 * Math.ceil(spec.wheelbase / 3);
   const probe = createBox(0, 0, spec.halfWidth + 0.035, spec.halfLength + 0.035);
   const open: Node[] = [];
   const best = new Map<number, number>();
@@ -54,7 +55,7 @@ export function valetPath(start: RoutePose, goal: Footprint, yaw: number, spec: 
   };
 
   enqueue({ x: start.x, z: start.z, yaw: start.yaw, direction: 0, cost: 0, priority: heuristic(start), steering: 0 });
-  for (let searched = 0; open.length && searched < 11000; searched++) {
+  for (let searched = 0; open.length && searched < searchLimit; searched++) {
     const node = dequeue();
     if (Math.abs(goal.x - node.x) < 0.28 && Math.abs(goal.z - node.z) < 0.36
       && Math.abs(angleDelta(node.yaw, yaw)) < 0.12) {

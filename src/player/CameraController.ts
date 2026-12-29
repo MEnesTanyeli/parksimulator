@@ -1,5 +1,5 @@
 import { Color, Entity, TONEMAP_NEUTRAL, Vec3, type AppBase } from 'playcanvas';
-import { layout, pilotSedan } from '../config.ts';
+import { layout } from '../config.ts';
 import { angleDelta, clamp, damp, RAD_TO_DEG } from '../math.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
@@ -82,7 +82,7 @@ export class CameraController {
 
   private chase(vehicle: VehicleController, dt: number, instant = false): void {
     const { x, z, yaw, speed } = vehicle.viewPose;
-    const profile = vehicle.visual.color ? pilotSedan.camera : null;
+    const profile = vehicle.visual.appearance?.model.camera;
     this.chaseYaw += angleDelta(this.chaseYaw, yaw + this.orbit) * (instant ? 1 : damp(6.5, dt));
     const distance = (profile?.distance ?? followDistance) + Math.min(0.55, Math.abs(speed) * 0.075);
     const tracking = instant ? 1 : damp(9, dt);

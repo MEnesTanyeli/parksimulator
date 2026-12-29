@@ -1,10 +1,8 @@
 import { Asset, Color, StandardMaterial, type AppBase, type ContainerResource, type Entity, type Texture } from 'playcanvas';
-import { pilotSedan } from '../config.ts';
+import { pilotSedan, type PackModel } from '../config.ts';
 
-const localSedans = import.meta.env.DEV || import.meta.env.MODE === 'local-car'
-  ? import.meta.glob<string>('../../car/pilot-sedan.local.glb', { query: '?url', import: 'default' })
-  : {};
-const pilotModel = localSedans[`../../${pilotSedan.file}`];
+// Compressed vehicle models live inside lazy application modules.
+const vehicleModules = import.meta.glob<string>('./vehicle-pack/*.js', { import: 'default' });
 
 const models = {
   'cars/sedan': 'glb', 'cars/suv-luxury': 'glb', 'cars/van': 'glb',
@@ -24,10 +22,13 @@ const foliage: Record<string, string> = {
 
 export class AssetManager {
   private readonly templates = new Map<ModelName, Entity>();
+  private readonly localTemplates = new Map<string, Promise<Entity>>();
   private readonly materials = new Map<string, StandardMaterial>();
   sky!: Texture;
 
-  get usesPilotSedan(): boolean { return pilotModel !== undefined; }
+  get usesPilotSedan(): boolean { return this.hasLocalModel(pilotSedan); }
+
+  hasLocalModel(model: PackModel): boolean { return `./vehicle-pack/${model.id}.js` in vehicleModules; }
 
   constructor(private readonly app: AppBase) {}
 
@@ -38,10 +39,11 @@ export class AssetManager {
     const report = () => { progress(++completed / count); };
     await Promise.all([
       ...names.map(async name => {
-        const customSedan = name === 'cars/sedan' ? pilotModel : undefined;
-        const url = customSedan ? await customSedan() : `${import.meta.env.BASE_URL}assets/${name}.${models[name]}`;
-        const asset = await this.loadAsset(name, 'container', url);
-        const container = asset.resource as ContainerResource;
+        const customSedan = name === 'cars/sedan' && this.hasLocalModel(pilotSedan);
+        const container = customSedan
+          ? await this.loadPackedModel(pilotSedan.id)
+          : (await this.loadAsset(name, 'container', `${import.meta.env.BASE_URL}assets/${name}.${models[name]}`)).resource as ContainerResource;
+        if (!container) throw new Error(`Model yÃ¼klenemedi: ${name}`);
         const template = container.instantiateRenderEntity({ castShadows: true, receiveShadows: true });
         if (!customSedan) this.prepare(name, template);
         this.templates.set(name, template);
@@ -58,6 +60,40 @@ export class AssetManager {
     const template = this.templates.get(name);
     if (!template) throw new Error(`Model yüklenemedi: ${name}`);
     return template.clone();
+  }
+
+  async localModel(model: PackModel): Promise<Entity | undefined> {
+    if (!this.hasLocalModel(model)) return undefined;
+    let template = this.localTemplates.get(model.id);
+    if (!template) {
+      template = this.loadPackedModel(model.id).then(container => {
+        if (!container) throw new Error(`AraÃ§ modÃ¼lÃ¼ bulunamadÄ± (${model.id}).`);
+        return container.instantiateRenderEntity({ castShadows: true, receiveShadows: true });
+      });
+      this.localTemplates.set(model.id, template);
+    }
+    try {
+      return (await template).clone();
+    } catch (error) {
+      console.warn(`Yerel araç yüklenemedi (${model.id}).`, error);
+      return undefined;
+    }
+  }
+
+  private async loadPackedModel(id: string): Promise<ContainerResource | undefined> {
+    const loadModule = vehicleModules[`./vehicle-pack/${id}.js`];
+    if (!loadModule) return undefined;
+    const encoded = atob(await loadModule());
+    const compressed = new Uint8Array(encoded.length);
+    for (let index = 0; index < encoded.length; index++) compressed[index] = encoded.charCodeAt(index);
+    const stream = new Blob([compressed.buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const bytes = await new Response(stream).arrayBuffer();
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+    try {
+      return (await this.loadAsset(id, 'container', url)).resource as ContainerResource;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   private loadAsset(name: string, type: 'container' | 'texture', url: string): Promise<Asset> {

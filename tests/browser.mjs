@@ -4,7 +4,8 @@ import { cpus, release } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { gameConfig, layout, pilotSedan } from '../src/config.ts';
+import { extraSedans, gameConfig, layout, pilotSedan, sedanSpec } from '../src/config.ts';
+import { arrivalRoute } from '../src/customers/Route.ts';
 
 const pilot = process.env.PARKING_BROWSER_PILOT === '1';
 const output = pilot ? '.test-output/pilot' : '.test-output';
@@ -33,6 +34,10 @@ try {
     await context.addInitScript(() => {
       // Use the long arrival interval while capturing the first complete valet job.
       if (location.search === '?test') Math.random = () => 0.999;
+      if (location.search === '?test&fleet-arrival=1') {
+        localStorage.removeItem('parking-empire-business-test');
+        Math.random = () => 0;
+      }
       if (location.hash.startsWith('#save=')) {
         localStorage.setItem('parking-empire-business-test', decodeURIComponent(location.hash.slice(6)));
         history.replaceState(null, '', location.pathname + location.search);
@@ -49,6 +54,7 @@ try {
     const errors = [];
     const warnings = [];
     const loadedModels = new Set();
+    const loadedSedans = new Set();
     let pilotLoads = 0;
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
@@ -59,7 +65,9 @@ try {
       if (!response.url().startsWith(origin)) return;
       if (response.status() >= 400) errors.push(`HTTP ${response.status()} ${response.url()}`);
       else if (/\.(glb|gltf|bin)$/.test(response.url())) loadedModels.add(response.url().split('.').at(-1));
-      if (/\/pilot-sedan\.local-[\w-]+\.glb$/.test(response.url())) pilotLoads++;
+      if (/\/Car\.001-[\w-]+\.js$/.test(response.url())) pilotLoads++;
+      const localSedan = /\/(Car\.(?!001)\d{3})-[\w-]+\.js$/.exec(response.url());
+      if (localSedan) loadedSedans.add(localSedan[1]);
     });
     page.on('requestfailed', request => {
       if (!request.url().startsWith(origin)) return;
@@ -195,7 +203,8 @@ try {
     assert.equal(intro.height, viewport.height);
     assert.equal(intro.glError, 0);
     assert.deepEqual(loadedModels, new Set(['glb', 'gltf', 'bin']));
-    assert.equal(pilotLoads, pilot ? 1 : 0);
+    assert.equal(pilotLoads, 1);
+    assert.equal(loadedSedans.size, 0);
     const menuSedan = intro.vehicles.find(vehicle => vehicle.asset === 'sedan');
     assert.equal(menuSedan.visual?.id, pilot ? pilotSedan.id : undefined);
     if (pilot) {
@@ -553,10 +562,22 @@ try {
     await page.locator('#resume').focus();
     await page.keyboard.press('Enter');
     await until('Aydınlatma alındığında 18.00 sonrasında kabul devam etmeli', s => s.clock >= 480 && s.money === 150 && s.accepting, 18000);
-    await seedShift({ level: 7, clock: 481, current: 5, jobs: [
+    const sunset = gameConfig.shift.daylightSeconds;
+    await seedShift({ level: 7, clock: sunset - 2, current: 5, jobs: [
       job(5, 1, 'pickup', layout.bays[5], { bay: 6, occupied: true, waitSince: 440 }),
+      job(6, 2, 'parked', layout.bays[1], { bay: 2, occupied: true, readyAt: sunset + 60 }),
+      job(7, 3, 'parked', layout.bays[3], { bay: 4, occupied: true, readyAt: sunset + 60 }),
     ] });
-    await until('Kapanıştan sonra geciken araç sahibinin aracı beklemeye devam etmeli', s => s.clock > 481.1 && !s.accepting && s.task === 'pickup');
+    const beforeSunset = await state();
+    assert.ok(beforeSunset.clock < sunset);
+    assert.equal(beforeSunset.headlightVehicle, null);
+    assert.deepEqual(beforeSunset.vehicles.map(vehicle => vehicle.headlights), [0, 0, 0]);
+    const afterSunset = await until('Kapanıştan sonra geciken araç sahibinin aracı beklemeye devam etmeli', s =>
+      s.clock > sunset + 0.2 && !s.accepting && s.task === 'pickup');
+    assert.deepEqual(afterSunset.vehicles.map(vehicle => vehicle.headlights), Array(3).fill(gameConfig.headlights.emission));
+    assert.equal(afterSunset.headlightVehicle, taskVehicle(afterSunset).id);
+    assert.equal(afterSunset.glError, 0);
+    passed('Sedan, SUV ve minibüsün farları 18.00’de yandı ve görevli aracın önünü aydınlattı');
     await seedShift({ level: 7, clock: 481 });
     await page.locator('#report-dialog[open]').waitFor();
     await until('Vardiya raporu açıldığında fare serbest kalmalı', s => s.mode === 'report' && !s.pointerLocked);
@@ -565,14 +586,20 @@ try {
     await until('Yeni vardiya ertesi gün sabah başlamalı', s => s.day === 2 && s.clock < 3 && s.accepting);
     passed('Seviye kilidi, mağaza bakiyesi, gece vardiyası, geciken teslim ve ertesi gün doğrulandı');
 
-    await seedShift({ level: 9, balance: 1000, owned: ['assistant'], assistant: true, current: 7, jobs: [
-      job(7, 3, 'dropoff', layout.intake, { waitSince: -5 }),
-    ] });
-    await until('Yardımcı vale minibüsü üstlenmeli', s => s.assistantBusy && s.task === 'parking');
-    await until('Yardımcı vale minibüsü park etmeli', s => s.occupied === 1 && s.jobs[0]?.phase === 'parked', 18000);
-    await until('Yardımcı vale minibüsü park yerinden almalı', s => s.assistantBusy && s.task === 'pickup', 27000);
+    const limousine = pilot ? extraSedans.find(model => model.category === 'large') : undefined;
+    const arrivalPath = limousine ? arrivalRoute().checkpoint() : undefined;
+    const valetJob = limousine
+      ? job(7, limousine.saveId, 'arriving', layout.intake, { pose: arrivalPath[0], route: arrivalPath, entryLogged: false })
+      : job(7, 3, 'dropoff', layout.intake, { waitSince: -5 });
+    await seedShift({ level: 9, balance: 1000, owned: ['assistant'], assistant: true, current: 7, jobs: [valetJob] });
+    if (limousine) await until('Limuzin giriş bariyerinden geçmeli', s => s.task === 'dropoff', 18000);
+    await until('Yardımcı vale aracı üstlenmeli', s => s.assistantBusy && s.task === 'parking');
+    await until('Yardımcı vale aracı park etmeli', s => s.occupied === 1 && s.jobs[0]?.phase === 'parked', 18000);
+    await until('Yardımcı vale aracı park yerinden almalı', s => s.assistantBusy && s.task === 'pickup', 27000);
     await until('Yardımcı vale teslim ödemesini tamamlamalı', s => s.money >= 1080, 25000);
-    passed('Yardımcı vale minibüsü mevcut sahnede park edip teslim etti');
+    if (limousine) await until('Limuzin çıkış rotasını tamamlamalı', s => !s.jobs.length, 21000);
+    passed(limousine ? 'Limuzin giriş yaptı, yardımcı vale park ve 80 $ teslimi tamamladı, araç çıkıştan geçti'
+      : 'Yardımcı vale minibüsü mevcut sahnede park edip teslim etti');
 
     if (pilot) {
       await seedShift({ level: 7, owned: ['lighting'], clock: 710, current: 8, jobs: [
@@ -582,6 +609,7 @@ try {
       const night = await until('Gece far ve stop lambaları otomatik yanmalı', s =>
         taskVehicle(s).visual.head > 1 && taskVehicle(s).visual.tail > 0);
       assert.equal(taskVehicle(night).label, pilotSedan.colors[1].label);
+      assert.equal(night.headlightVehicle, taskVehicle(night).id);
       await walkTo(6.22, layout.intake.z - 0.48);
       await enter();
       await look(-2.65 / 0.0036, -62);
@@ -612,6 +640,63 @@ try {
       assert.ok(Math.hypot(active(blocked).x - layout.bays[5].x, active(blocked).z - layout.bays[5].z) < 5.1);
       checkRoll(active(blocked).visual, active(stillBlocked).visual, 0);
       passed('Pilot sedanın araç çarpışmasında tekerlekler ve gövde birlikte durdu');
+
+      loadedSedans.clear();
+      await page.goto(`${origin}/?test&fleet-arrival=1`);
+      await page.locator('#start').waitFor({ state: 'visible' });
+      await page.locator('#start').focus();
+      await page.keyboard.press('Enter');
+      const newArrival = await until('Yeni sedanlı müşteri giriş bariyerini geçmeli', s => s.task === 'dropoff', 15000);
+      assert.equal(taskVehicle(newArrival).visual.id, extraSedans[0].id);
+      assert.deepEqual([...loadedSedans], [extraSedans[0].id]);
+      await walkTo(6.20, layout.intake.z - 0.48);
+      await enter();
+      const start = await state();
+      const forward = await held(['w'], s => s.vehicleView.z < start.vehicleView.z - 0.31, 'Yeni sedan ileri sürülebilmeli');
+      checkRoll(active(start).visual, active(forward).visual, start.vehicleView.z - forward.vehicleView.z);
+      passed('Yeni sedan ilk müşteriye atandı, gerektiğinde yüklendi ve sürüldü');
+
+      for (let first = 0; first < extraSedans.length; first += layout.bays.length) {
+        const batch = extraSedans.slice(first, first + layout.bays.length);
+        await seedShift({ level: 7, jobs: batch.map((model, index) => job(index + 1, model.saveId, 'parked', layout.bays[index], {
+          bay: index + 1, occupied: true, readyAt: 100,
+        })) });
+        const restored = await state();
+        assert.equal(restored.occupied, batch.length);
+        for (const model of batch) {
+          const vehicle = restored.vehicles.find(vehicle => vehicle.id === model.saveId);
+          assert.equal(vehicle.visual.id, model.id);
+          assert.equal(vehicle.visual.wheels.length, model.tracks ? 12 : 4);
+        }
+        await face(Math.atan2(restored.player.x + 1, restored.player.z - layout.bays[0].z));
+        await screenshot(`filo-${first + 1}`);
+      }
+      assert.deepEqual([...loadedSedans].sort(), extraSedans.map(model => model.id).sort());
+      passed('On ek model kayıtlı park yerlerinde doğru görsel ve hareketli parçalarla açıldı');
+
+      const tracked = extraSedans.find(model => model.tracks);
+      await seedShift({ level: 7, clock: 710, current: 8, jobs: [job(8, tracked.saveId, 'dropoff', layout.intake, { waitSince: 710 })] });
+      const trackNight = await state();
+      assert.equal(trackNight.headlightVehicle, tracked.saveId);
+      assert.ok(taskVehicle(trackNight).headlights > 0);
+      await walkTo(6.22, layout.intake.z + sedanSpec(tracked).doorZ);
+      await enter();
+      const trackStart = await state();
+      const trackTurn = await held(['w', 'd'], s => active(s).yaw < -0.08, 'Paletli sedan sağa dönebilmeli');
+      const rollers = active(trackTurn).visual.wheels;
+      assert.ok(rollers.slice(0, 6).every(wheel => wheel.steer < -12));
+      assert.ok(rollers.slice(6).every(wheel => Math.abs(wheel.steer) < 0.01));
+      assert.ok(rollers.every((wheel, index) => Math.abs(rotation(active(trackStart).visual.wheels[index], wheel)) > 0.5));
+      passed('Paletli sedanın ön palet takımları döndü ve on iki makarası hareket etti');
+    } else {
+      const saved = extraSedans.find(model => model.category === 'large');
+      await seedShift({ level: 4, current: 8, jobs: [job(8, saved.saveId, 'pickup', layout.bays[5], { bay: 6, occupied: true })] });
+      const restored = await state();
+      assert.equal(taskVehicle(restored).id, saved.saveId);
+      assert.equal(taskVehicle(restored).visual.id, saved.id);
+      assert.equal(restored.occupied, 1);
+      assert.deepEqual([...loadedSedans], [saved.id]);
+      passed('Standart derlemede kay\u0131tl\u0131 limuzin modeli ve park dolulu\u011fu geri y\u00fcklendi');
     }
     assert.deepEqual(errors, []);
     report.warnings = warnings;

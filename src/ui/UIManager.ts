@@ -1,4 +1,4 @@
-import { gameConfig, graphicsPresets, type GraphicsQuality, type ShadowQuality } from '../config.ts';
+import { fleetChoices, gameConfig, graphicsPresets, type FleetChoice, type GraphicsQuality, type ShadowQuality } from '../config.ts';
 import { clamp } from '../math.ts';
 import type { ParkingManager } from '../parking/ParkingManager.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
@@ -19,6 +19,17 @@ function write(element: HTMLElement, value: string): void {
 
 const formatter = new Intl.NumberFormat('tr-TR');
 const settingsKey = 'parking-empire-graphics-v1';
+const fleetSettingsKey = 'parking-empire-fleet-v1';
+const fleetKeys = new Set(fleetChoices.map(choice => choice.key));
+
+function readDisabledVehicles(): Set<string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(fleetSettingsKey) ?? '[]');
+    return new Set(Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string' && fleetKeys.has(key)) : []);
+  } catch {
+    return new Set();
+  }
+}
 
 function readSettings(): GraphicsSettings {
   const fallback: GraphicsSettings = { quality: 'high', shadows: 'high' };
@@ -38,6 +49,8 @@ export class UIManager {
   private readonly hud = get('hud');
   private readonly dialog = get('dialog');
   private readonly graphics = get('graphics');
+  private readonly vehicleOptions = get('vehicle-options');
+  private readonly vehicleCount = get('vehicle-count');
   private readonly loading = get('loading');
   private readonly loadText = get('loading-text');
   private readonly bar = get('loading-progress');
@@ -72,6 +85,8 @@ export class UIManager {
   private readonly speedFill = get('speed-fill');
   private readonly qualityButtons = Array.from(get('qualities').querySelectorAll('button'));
   private readonly shadowButtons = Array.from(get('shadows').querySelectorAll('button'));
+  private readonly disabledVehicles = readDisabledVehicles();
+  private visibleFleet: readonly FleetChoice[] = [];
   private lastSpeed = -1;
   private lastBalance = -1;
   private toastUntil = 0;
@@ -81,7 +96,9 @@ export class UIManager {
     get('retry').addEventListener('click', () => location.reload());
   }
 
-  connect(start: () => void, resume: () => void, changeGraphics: () => void): void {
+  connect(start: () => void, resume: () => void, changeGraphics: () => void, fleet: readonly FleetChoice[]): void {
+    this.visibleFleet = fleet;
+    this.createVehicleOptions();
     get('start').addEventListener('click', start);
     get('resume').addEventListener('click', resume);
     get('menu-settings').addEventListener('click', () => this.openGraphics());
@@ -256,7 +273,7 @@ export class UIManager {
     this.dialog.hidden = false;
     this.graphics.hidden = false;
     this.pauseActions.hidden = true;
-    write(this.dialogTitle, 'Grafik ayarları');
+    write(this.dialogTitle, 'Oyun ayarları');
     (this.qualityButtons.find(button => button.dataset.quality === this.settings.quality) ?? this.qualityButtons[0]).focus();
   }
 
@@ -274,5 +291,51 @@ export class UIManager {
   private syncSettings(): void {
     for (const button of this.qualityButtons) button.setAttribute('aria-pressed', String(button.dataset.quality === this.settings.quality));
     for (const button of this.shadowButtons) button.setAttribute('aria-pressed', String(button.dataset.shadow === this.settings.shadows));
+  }
+
+  vehicleEnabled(key: string): boolean { return !this.disabledVehicles.has(key); }
+
+  private createVehicleOptions(): void {
+    for (const choice of this.visibleFleet) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'fleet-option';
+      button.dataset.vehicleKey = choice.key;
+      button.setAttribute('aria-pressed', String(this.vehicleEnabled(choice.key)));
+      const copy = document.createElement('span');
+      copy.className = 'fleet-copy';
+      const label = document.createElement('strong');
+      label.textContent = choice.label;
+      const type = document.createElement('small');
+      type.textContent = choice.category === 'large' ? 'Büyük araç' : 'Otomobil';
+      copy.append(label, type);
+      const state = document.createElement('span');
+      state.className = 'fleet-state';
+      button.append(copy, state);
+      button.addEventListener('click', () => this.toggleVehicle(choice.key));
+      this.vehicleOptions.append(button);
+    }
+    this.syncFleetSettings();
+  }
+
+  private toggleVehicle(key: string): void {
+    const enabled = this.vehicleEnabled(key);
+    const count = this.visibleFleet.filter(choice => this.vehicleEnabled(choice.key)).length;
+    if (enabled && count <= 1) return;
+    if (enabled) this.disabledVehicles.add(key);
+    else this.disabledVehicles.delete(key);
+    try { localStorage.setItem(fleetSettingsKey, JSON.stringify([...this.disabledVehicles])); } catch { /* The active setting still applies. */ }
+    this.syncFleetSettings();
+  }
+
+  private syncFleetSettings(): void {
+    const enabledCount = this.visibleFleet.filter(choice => this.vehicleEnabled(choice.key)).length;
+    write(this.vehicleCount, `${enabledCount} / ${this.visibleFleet.length} a\u00e7\u0131k`);
+    for (const button of this.vehicleOptions.querySelectorAll<HTMLButtonElement>('[data-vehicle-key]')) {
+      const enabled = this.vehicleEnabled(button.dataset.vehicleKey ?? '');
+      button.setAttribute('aria-pressed', String(enabled));
+      button.disabled = enabled && enabledCount <= 1;
+      write(button.querySelector('.fleet-state')!, enabled ? 'A\u00e7\u0131k' : 'Kapal\u0131');
+    }
   }
 }

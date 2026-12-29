@@ -5,3 +5,4 @@ dist/
 *.log
 /car/low_poly_sedans_11_cars_pack.glb
 /car/pilot-sedan.local.glb
+/car/models/*.local.glb

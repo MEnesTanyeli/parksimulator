@@ -1,10 +1,10 @@
 import { Entity, math, type StandardMaterial } from 'playcanvas';
-import { gameConfig, vehicleClasses, type PilotSedanColor, type VehicleSpec } from '../config.ts';
+import { gameConfig, vehicleClasses, type VehicleSpec } from '../config.ts';
 import { angleDelta, approach, clamp, createBox, overlapsCircle, RAD_TO_DEG, setBoxPose, type Box } from '../math.ts';
 import type { GameInput } from '../player/Input.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
-import { VehicleVisual } from './VehicleVisual.ts';
+import { VehicleVisual, type VehicleAppearance } from './VehicleVisual.ts';
 
 export class VehicleController {
   readonly root: Entity;
@@ -27,14 +27,13 @@ export class VehicleController {
     model: Entity,
     shadow: StandardMaterial,
     private readonly collisions: CollisionWorld,
-    color?: PilotSedanColor,
+    appearance?: VehicleAppearance,
   ) {
-    this.root = new Entity(`Vehicle ${id} · ${color?.label ?? spec.label}`);
+    this.root = new Entity(`Vehicle ${id} · ${appearance?.color.label ?? spec.label}`);
     this.box = createBox(0, 0, spec.halfWidth, spec.halfLength);
     this.probe = createBox(0, 0, spec.halfWidth, spec.halfLength);
-    collisions.vehicles.push(this.box);
 
-    this.visual = new VehicleVisual(this.root, model, spec, color);
+    this.visual = new VehicleVisual(this.root, model, spec, appearance);
 
     const contact = new Entity('Underbody contact shadow');
     contact.addComponent('render', { type: 'plane', material: shadow, castShadows: false, receiveShadows: false });
@@ -42,13 +41,15 @@ export class VehicleController {
     contact.setLocalScale(spec.halfWidth * 2.65, 1, spec.halfLength * 2.16);
     this.root.addChild(contact);
     this.deactivate();
+    collisions.vehicles.push(this.box);
   }
 
   get x(): number { return this.box.x; }
   get z(): number { return this.box.z; }
   get yaw(): number { return this.box.yaw; }
   get active(): boolean { return this.box.enabled; }
-  get label(): string { return this.visual.color?.label ?? this.spec.label; }
+  get label(): string { return this.visual.appearance?.color.label ?? this.spec.label; }
+  get headlightMount() { return this.visual.appearance ? this.visual.appearance.model.headlightMount : this.spec.headlightMount; }
 
   activate(x: number, z: number, yaw: number): void {
     this.box.enabled = true;

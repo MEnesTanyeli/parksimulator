@@ -44,7 +44,8 @@ async function boot(): Promise<void> {
     document.fonts.load('700 48px "Barlow Condensed"', 'VALE OTOPARKI GİRİŞ ÇIKIŞ'),
   ]);
   ui.progress(0.91, 'Gün ışığı ve saha hazırlanıyor…');
-  new GameCore(app, assets, ui);
+  const game = new GameCore(app, assets, ui);
+  await game.loadSavedVehicles();
   ui.progress(1, 'Otopark hazır');
   app.start();
 }

@@ -52,10 +52,12 @@ Quaternius modelleri ücretsiz **Standard** arşivinden seçildi. glTF dosyalar�
 | --- | --- | --- |
 | `car/low_poly_sedans_11_cars_pack.glb` | Vladek, *Low poly sedans (11 cars pack)* | [Sketchfab model kaydı](https://sketchfab.com/3d-models/low-poly-sedans-11-cars-pack-5d72f137d44d4098967a1bc5b9cdb128) |
 | `car/pilot-sedan.local.glb` | `Car.001` sedanının tekerlekleri ayrılmış yerel uyarlaması | [GLB ile eşleşen model ve lisans metadatası](https://api.sketchfab.com/v3/models/5d72f137d44d4098967a1bc5b9cdb128) |
+| `car/models/Car.002.local.glb`–`Car.008.local.glb`, `Car.010.local.glb`, `Car.011.local.glb`, `Car.013.local.glb` | Diğer 10 araç ve `Car.007` ile birleştirilen `Car.009` iç detayı | [Aynı Sketchfab paketi](https://sketchfab.com/3d-models/low-poly-sedans-11-cars-pack-5d72f137d44d4098967a1bc5b9cdb128) |
+| `src/assets/vehicle-pack/Car.001.js`–`Car.008.js`, `Car.010.js`, `Car.011.js`, `Car.013.js` | GLB uyarlamalarının sıkıştırılmış, oyunda kullanılan JavaScript modülleri. Ayrı model indirme adresi içermez. | [Aynı Sketchfab paketi](https://sketchfab.com/3d-models/low-poly-sedans-11-cars-pack-5d72f137d44d4098967a1bc5b9cdb128) |
 
 Kaynak GLB’nin atıf bilgisi Vladek’i ve model kimliğini doğruluyor. Sketchfab kaydındaki **Free Standard** lisansı ticari yapımlarda ve uyarlamalarda kullanıma izin veriyor. Lisansın 2.2 maddesi modelin bağımsız dosya olarak dağıtımını kısıtlıyor. [Sketchfab lisans koşulları](https://sketchfab.com/licenses)
 
-İki GLB de yerel çalışma kopyasında tutulur. Uyarlama kaynak GLB’nin yazar ve lisans bilgilerinin kopyasını içerir. Geliştirme sunucusu ve `local-car` derlemesi uyarlamayı yerel önizlemede kullanır. Dağıtım derlemesi Kenney sedanı kullanır.
+Orijinal kaynak paketi ve ara GLB uyarlamaları bu çalışma kopyasındaki `car/` klasöründe tutulur, Git’e eklenmez. Oyunun kullandığı uyarlamalar sıkıştırılmış JavaScript modülleri olarak `src/assets/vehicle-pack/` altında projeye eklenmiştir. Vite bu modülleri araç gerektiğinde yükler. Derleme ayrı Sketchfab GLB dosyaları üretmez. Temiz Git kopyası da araçları modüllerden derleyebilir.
 
 ## Yazı tipleri ve yazılım
 

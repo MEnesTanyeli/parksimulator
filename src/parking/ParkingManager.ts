@@ -52,8 +52,7 @@ export class ParkingManager {
     return this.bays.some(bay => bay.state === 'empty' && bay.reserved === null);
   }
 
-  fitsEmptyBay(vehicle: ParkingVehicle): boolean {
-    const { halfWidth, halfLength } = vehicle.box;
+  fitsEmptyBay({ halfWidth, halfLength }: Pick<Box, 'halfWidth' | 'halfLength'>): boolean {
     return this.bays.some(bay => bay.state === 'empty' && bay.reserved === null && halfWidth <= bay.halfWidth && halfLength <= bay.halfLength);
   }
 

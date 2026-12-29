@@ -10,6 +10,7 @@ export const gameConfig = {
   fixedStep: 1 / 90,
   maximumFrame: 0.08,
   vehicleAudio: { driverLevel: 0.52, trafficLevel: 0.37, hornLevel: 0.54, hornDuration: 0.34, referenceDistance: 4 },
+  headlights: { color: '#fff0cc', emission: 1.65, intensity: 4.4, range: 14, pitch: 82, innerCone: 14, outerCone: 26 },
   progression: {
     xpThresholds: [0, 40, 120, 220, 340, 480, 640, 820, 1020, 1250],
     normalXp: 20,
@@ -91,96 +92,136 @@ export const vehicleClasses = {
 } as const;
 export type VehicleClass = keyof typeof vehicleClasses;
 
+export type VehicleSpec = {
+  asset: string; category: VehicleClass; label: string;
+  scaleX: number; scaleY: number; scaleZ: number; modelOffsetZ: number;
+  halfWidth: number; halfLength: number; height: number; headlightMount: readonly [number, number, number];
+  wheelbase: number; wheelRadius: number; doorZ: number; maxSpeed: number; acceleration: number;
+};
+
 // Dimensions and axle positions correspond to the transformed Kenney GLB meshes, in metres.
 export const vehicleSpecs = [
   { asset: 'sedan', category: 'car', label: 'Mercan sedan', scaleX: 1.26, scaleY: 1.19, scaleZ: 1.72,
     modelOffsetZ: -0.043, halfWidth: 0.95, halfLength: 2.20, height: 1.55,
+    headlightMount: [0.52, 0.77, -2.06],
     wheelbase: 2.27, wheelRadius: 0.357, doorZ: -0.48, maxSpeed: 11.1, acceleration: 5.3 },
   { asset: 'suv-luxury', category: 'large', label: 'Altın SUV', scaleX: 1.38, scaleY: 1.37, scaleZ: 1.66,
     modelOffsetZ: 0.042, halfWidth: 1.04, halfLength: 2.37, height: 1.78,
+    headlightMount: [0.57, 0.94, -2.06],
     wheelbase: 2.52, wheelRadius: 0.411, doorZ: -0.54, maxSpeed: 10.2, acceleration: 4.7 },
   { asset: 'van', category: 'large', label: 'Mavi minibüs', scaleX: 1.37, scaleY: 1.51, scaleZ: 1.74,
     modelOffsetZ: -0.0435, halfWidth: 1.03, halfLength: 2.39, height: 2.04,
+    headlightMount: [0.61, 0.97, -2.25],
     wheelbase: 2.64, wheelRadius: 0.453, doorZ: -0.81, maxSpeed: 9.5, acceleration: 4.25 },
-] as const;
-
-export type VehicleSpec = (typeof vehicleSpecs)[number];
+] as const satisfies readonly VehicleSpec[];
 
 export const wheelNodes = ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'] as const;
 
 type Axle = readonly [halfTrack: number, height: number, z: number, radius: number];
 type Wheel = { position: readonly [number, number, number]; radius: number };
 type CarDimensions = readonly [width: number, height: number, length: number];
+type Position = readonly [number, number, number];
 
 const axleWheels = ([x, y, z, radius]: Axle): Wheel[] => [
   { position: [-x, y, z], radius }, { position: [x, y, z], radius },
 ];
 
-const sedanPackFile = 'car/low_poly_sedans_11_cars_pack.glb';
-const sourceFinish = [{ label: 'Kaynak palet', paint: null }] as const;
+export const sedanPackFile = 'car/low_poly_sedans_11_cars_pack.glb';
+export const trackRollerRadius = 0.1386;
+export const packTailLamps = { color: '#ff2113', night: 0.35, brake: 2.25 } as const;
 
-function packVehicle(category: VehicleClass, dimensions: CarDimensions, wheels: readonly Wheel[]) {
+export type PackColor = { label: string; paint: string | null };
+export type PackModel = {
+  id: string; saveId: number; file: string; category: VehicleClass; dimensions: CarDimensions;
+  widthScale: number; wheels: readonly Wheel[]; tracks?: readonly Position[]; headlightMount: Position | null;
+  steering: number; collider: { halfWidth: number; halfLength: number };
+  camera: { distance: number; height: number; z: number }; colors: readonly PackColor[];
+};
+
+function packVehicle(id: string, saveId: number, label: string, dimensions: CarDimensions, wheels: readonly Wheel[],
+  headlightMount: Position | null, options: { category?: VehicleClass; tracks?: readonly Position[] } = {}): PackModel {
   const [width, height, length] = dimensions;
+  const { category = 'car', tracks } = options;
   return {
-    file: sedanPackFile, category, dimensions, wheels, steering: vehicleClasses[category].steering,
-    collider: { halfWidth: width / 2 + 0.09, halfLength: length / 2 + 0.06 },
+    id, saveId, file: `car/models/${id}.local.glb`, category, dimensions, wheels, tracks, widthScale: 1, headlightMount,
+    steering: vehicleClasses[category].steering,
+    collider: { halfWidth: width / 2 + (tracks ? 0.27 : 0.14), halfLength: length / 2 + 0.06 },
     camera: { distance: Math.max(6.15, length + 1.5), height: 0.92 + height * 0.18, z: -0.55 },
-    colors: sourceFinish,
+    colors: [{ label, paint: null }],
   };
 }
 
 export const pilotSedan = {
-  ...packVehicle('car', [1.6823, 1.544, 4.2869], [
+  ...packVehicle('Car.001', 1, 'Bakır sedan', [1.6823, 1.544, 4.2869], [
     ...axleWheels([0.6232, 0.3286, -1.4405, 0.32856]), ...axleWheels([0.6032, 0.3286, 0.9961, 0.32856]),
-  ]),
-  id: 'Car.001',
+  ], [0.46, 0.79, -2.11]),
   sourceFile: sedanPackFile,
   file: 'car/pilot-sedan.local.glb',
   widthScale: 0.94,
   collider: { halfWidth: vehicleSpecs[0].halfWidth, halfLength: vehicleSpecs[0].halfLength },
   colors: [{ label: 'Bakır sedan', paint: null }, { label: 'Petrol mavisi sedan', paint: '#245a72' }],
-  lamps: { head: { color: '#fff0cc', intensity: 1.65 }, tail: { color: '#ff2113', night: 0.35, brake: 2.25 } },
 } as const;
 
-export type PilotSedanColor = (typeof pilotSedan.colors)[number];
-
-// Source node keys identify models in the pack. Unconverted entries describe geometry only.
-export const sedanPackCatalog = {
-  'Car.001': pilotSedan,
-  'Car.002': packVehicle('car', [1.7897, 1.544, 4.4092], [
+// Slots 1–6 belong to the original fleet. Additional save IDs remain stable when assets are unavailable.
+export const extraSedans = [
+  packVehicle('Car.002', 7, 'Lacivert sedan', [1.7897, 1.544, 4.4092], [
     ...axleWheels([0.7222, 0.3286, -1.3793, 0.3271]), ...axleWheels([0.7518, 0.3286, 1.0573, 0.3286]),
-  ]),
-  'Car.003': packVehicle('car', [1.7897, 1.511, 3.8124], [
+  ], [0.49, 0.79, -2.07]),
+  packVehicle('Car.003', 8, 'Kırmızı spor sedan', [1.7897, 1.511, 3.8124], [
     ...axleWheels([0.6893, 0.3366, -1.2023, 0.3366]), ...axleWheels([0.713, 0.3376, 0.9041, 0.3347]),
-  ]),
-  'Car.004': packVehicle('car', [1.7897, 1.8801, 4.2854], [
+  ], [0.49, 0.70, -1.86]),
+  packVehicle('Car.004', 9, 'Mor seyahat sedanı', [1.7897, 1.8801, 4.2854], [
     ...axleWheels([0.6748, 0.3297, -1.4658, 0.3296]), ...axleWheels([0.6417, 0.3297, 0.9708, 0.3286]),
-  ]),
-  'Car.005': packVehicle('car', [1.7897, 1.544, 4.3894], [
+  ], [0.49, 0.82, -2.09]),
+  packVehicle('Car.005', 10, 'Pembe sedan', [1.7897, 1.544, 4.3894], [
     ...axleWheels([0.663, 0.3286, -1.4313, 0.3286]), ...axleWheels([0.6417, 0.3286, 1.0053, 0.3286]),
-  ]),
-  'Car.006': packVehicle('car', [1.7641, 1.5149, 4.2778], [
-    { position: [-0.6352, 0.3538, -1.4283], radius: 0.2751 }, { position: [0.6622, 0.3149, -1.4367], radius: 0.3149 },
-    { position: [-0.6303, 0.3367, 1.0009], radius: 0.2915 }, { position: [0.6392, 0.3347, 0.9996], radius: 0.2934 },
-  ]),
-  'Car.007': packVehicle('large', [1.7897, 1.544, 5.5955], [
+  ], [0.49, 0.79, -2.08]),
+  packVehicle('Car.006', 11, 'Yıpranmış sedan', [1.7641, 1.5149, 4.2778], [
+    { position: [-0.6352, 0.3538, -1.4283], radius: 0.3538 }, { position: [0.6622, 0.3149, -1.4367], radius: 0.3149 },
+    { position: [-0.6303, 0.3367, 1.0009], radius: 0.3367 }, { position: [0.6392, 0.3347, 0.9996], radius: 0.3347 },
+  ], null),
+  packVehicle('Car.007', 12, 'Siyah limuzin', [1.7897, 1.544, 5.5955], [
     ...axleWheels([0.663, 0.3286, -2.0884, 0.3286]), ...axleWheels([0.6417, 0.3286, 1.784, 0.3286]),
-  ]),
-  'Car.008': packVehicle('car', [1.7897, 1.551, 4.2659], [
+  ], [0.49, 0.79, -2.76], { category: 'large' }),
+  packVehicle('Car.008', 13, 'Kırmızı modifiyeli sedan', [1.7897, 1.551, 4.2659], [
     ...axleWheels([0.6251, 0.3365, -1.3504, 0.3353]), ...axleWheels([0.6719, 0.3347, 1.0759, 0.3347]),
-  ]),
-  'Car.010': {
-    ...packVehicle('car', [1.8346, 1.6418, 4.378], []),
+  ], [0.49, 0.79, -2.05]),
+  packVehicle('Car.010', 14, 'Bej paletli sedan', [1.8346, 1.6418, 4.378], [], [0.49, 0.89, -2.07], {
     tracks: [[-0.8143, 0.2977, -1.3742], [0.8143, 0.2977, -1.3742], [-0.8143, 0.2977, 1.0568], [0.8143, 0.2977, 1.0568]],
-  },
-  'Car.011': {
-    ...packVehicle('car', [1.7953, 1.9366, 4.2524], []),
+  }),
+  packVehicle('Car.011', 15, 'Yeşil paletli sedan', [1.7953, 1.9366, 4.2524], [], [0.50, 0.95, -2.145], {
     tracks: [[-0.708, 0.2977, -1.4026], [0.708, 0.2977, -1.4026], [-0.708, 0.2977, 1.0284], [0.708, 0.2977, 1.0284]],
-  },
-  'Car.013': packVehicle('car', [1.7991, 1.991, 4.2869], [
+  }),
+  packVehicle('Car.013', 16, 'Yeşil özel sedan', [1.7991, 1.991, 4.2869], [
     ...axleWheels([0.663, 0.3286, -1.4405, 0.3286]), ...axleWheels([0.6417, 0.3286, 0.9961, 0.3286]),
-  ]),
-} as const;
+  ], [0.49, 0.79, -2.11]),
+] as const;
+
+export type FleetChoice = { key: string; label: string; category: VehicleClass; model?: PackModel };
+export const fleetChoices: readonly FleetChoice[] = [
+  { key: 'cars/sedan', label: vehicleSpecs[0].label, category: 'car' },
+  { key: 'cars/suv-luxury', label: vehicleSpecs[1].label, category: 'large' },
+  { key: 'cars/van', label: vehicleSpecs[2].label, category: 'large' },
+  ...extraSedans.map(model => ({ key: model.id, label: model.colors[0].label, category: model.category, model })),
+];
+
+export function sedanSpec(model: PackModel, appearance = true): VehicleSpec {
+  const standard = model.category === 'large' ? vehicleSpecs[1] : vehicleSpecs[0];
+  const axles = model.tracks ?? model.wheels.map(wheel => wheel.position);
+  const wheelbase = (axles[2][2] + axles[3][2] - axles[0][2] - axles[1][2]) * 0.5;
+  const spec = { ...standard, ...model.collider, asset: appearance ? model.id : standard.asset, label: model.colors[0].label,
+    height: model.dimensions[1], wheelbase, doorZ: -0.48 - (model.dimensions[2] - 4.3) * 0.45 };
+  if (appearance) return spec;
+
+  // Keep a restored vehicle's footprint when its local GLB is missing.
+  const x = spec.halfWidth / standard.halfWidth;
+  const y = spec.height / standard.height;
+  const z = spec.halfLength / standard.halfLength;
+  const [lampX, lampY, lampZ] = standard.headlightMount;
+  return { ...spec, scaleX: standard.scaleX * x, scaleY: standard.scaleY * y, scaleZ: standard.scaleZ * z,
+    wheelRadius: standard.wheelRadius * y, modelOffsetZ: standard.modelOffsetZ * z,
+    headlightMount: [lampX * x, lampY * y, lampZ * z] };
+}
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ShadowQuality = 'off' | 'soft' | 'high';

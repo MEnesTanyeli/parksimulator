@@ -27,7 +27,7 @@
           <p>Müşteri araçlarını karşıla, park et<br class="wide-break"> ve teslim ederek para kazan.</p>
           <div class="front-actions">
             <button id="start" class="button primary" type="button">Vardiyaya başla <span aria-hidden="true">→</span></button>
-            <button id="menu-settings" class="button ghost" type="button">Grafik ayarları <span class="gear" aria-hidden="true">⚙</span></button>
+            <button id="menu-settings" class="button ghost" type="button">Oyun ayarları <span class="gear" aria-hidden="true">⚙</span></button>
           </div>
         </div>
         <div class="front-controls" aria-label="Masaüstü kontrolleri">
@@ -78,7 +78,7 @@
           <div id="pause-actions" class="dialog-buttons">
             <button id="resume" class="button primary" type="button">Devam et <span aria-hidden="true">→</span></button>
             <button id="open-shop" class="button ghost" type="button">Geliştirme mağazası <span aria-hidden="true">▦</span></button>
-            <button id="pause-settings" class="button ghost" type="button">Grafik ayarları <span class="gear" aria-hidden="true">⚙</span></button>
+            <button id="pause-settings" class="button ghost" type="button">Oyun ayarları <span class="gear" aria-hidden="true">⚙</span></button>
           </div>
           <div id="graphics" class="graphics" hidden>
             <div class="settings-row"><span id="quality-label">Grafik kalitesi</span>
@@ -90,6 +90,11 @@
               <div id="shadows" class="segments" role="group" aria-labelledby="shadow-label">
                 <button type="button" data-shadow="off">Kapalı</button><button type="button" data-shadow="soft">Yumuşak</button><button type="button" data-shadow="high">Yüksek</button>
               </div>
+            </div>
+            <div class="settings-row fleet-settings">
+              <div class="fleet-heading"><span id="fleet-label">Araç filosu</span><output id="vehicle-count" aria-live="polite"></output></div>
+              <p class="fleet-note">Yeni müşteri gelişlerinde kullanılacak araçları seç. Devam eden görevler tamamlanır.</p>
+              <div id="vehicle-options" class="vehicle-options" role="group" aria-labelledby="fleet-label"></div>
             </div>
             <button id="settings-back" class="button ghost back" type="button"><span aria-hidden="true">←</span> Geri dön</button>
           </div>
