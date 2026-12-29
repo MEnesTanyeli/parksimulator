@@ -52,6 +52,7 @@ export interface ShiftCheckpoint {
 }
 
 export type CustomerEvent =
+  | { type: 'arrived'; vehicle: VehicleController }
   | { type: 'parked'; bay: number; quality: number }
   | { type: 'pickup'; bay: number; vehicle: VehicleController }
   | { type: 'paid'; receipt: LedgerEntry; level: number }
@@ -333,7 +334,8 @@ export class CustomerManager {
     if (distance < route.length) return;
     job.vehicle.stop();
     job.route = undefined;
-    if (job.phase === 'arriving') {
+    const arrived = job.phase === 'arriving';
+    if (arrived) {
       job.phase = 'dropoff';
       job.waitSince = this.clock;
     } else {
@@ -342,6 +344,7 @@ export class CustomerManager {
       this.current = null;
     }
     this.save();
+    if (arrived) this.notify({ type: 'arrived', vehicle: job.vehicle });
   }
 
   private checkPark(job: CustomerJob, dt: number): void {

@@ -1,7 +1,7 @@
 import { FILLMODE_NONE, RESOLUTION_FIXED, Vec3, type AppBase, type WebglGraphicsDevice } from 'playcanvas';
 import { gameConfig, graphicsPresets, layout, type Upgrade } from './config.ts';
 import type { AssetManager } from './assets/AssetManager.ts';
-import { FeedbackAudio } from './audio/FeedbackAudio.ts';
+import { GameAudio } from './audio/GameAudio.ts';
 import { CustomerManager, type CustomerEvent, type JobPhase } from './customers/CustomerManager.ts';
 import { EconomyManager, saveKey } from './customers/EconomyManager.ts';
 import { qualityLabel } from './customers/ServiceRules.ts';
@@ -36,7 +36,7 @@ export class GameCore {
   private readonly parking = new ParkingManager();
   private readonly economy: EconomyManager;
   private readonly business: BusinessUI;
-  private readonly audio = new FeedbackAudio();
+  private readonly audio = new GameAudio();
   private readonly markerPosition = new Vec3();
   private mode: Mode = 'intro';
   private accumulator = 0;
@@ -73,6 +73,7 @@ export class GameCore {
     ui.canvas.addEventListener('webglcontextlost', () => {
       this.mode = 'error';
       this.input.release();
+      this.audio.pauseVehicles(true);
       this.ui.fail('Grafik bağlantısı kesildi. Sahneyi yeniden yükle.');
     });
 
@@ -121,6 +122,7 @@ export class GameCore {
     this.ui.show('pause');
     this.app.autoRender = false;
     this.world.pauseWeather(true);
+    this.audio.pauseVehicles(true);
   }
 
   private buy(upgrade: Upgrade): void {
@@ -141,6 +143,7 @@ export class GameCore {
     this.app.autoRender = false;
     this.app.renderNextFrame = true;
     this.world.pauseWeather(true);
+    this.audio.pauseVehicles(true);
   }
 
   private showComplaint(): void {
@@ -196,6 +199,11 @@ export class GameCore {
     }
     this.vehicles.syncView(this.accumulator / step);
     this.camera.update(frameDt, this.input, this.player, driving);
+    const job = this.customers.current;
+    const npcVehicle = job && (job.route || this.customers.assistantBusy) ? job.vehicle : null;
+    const playerVehicle = driving && this.customers.canDrive(driving) ? driving : null;
+    const throttle = this.input.handbrake ? 0 : Math.abs(this.input.forward);
+    this.audio.updateVehicles(this.camera.entity, playerVehicle, npcVehicle, throttle);
     this.world.environmentAt(this.customers.clock, this.camera.entity);
     this.syncUpgrades();
     this.interaction.refresh();
@@ -286,7 +294,9 @@ export class GameCore {
   }
 
   private onCustomerEvent(event: CustomerEvent): void {
-    if (event.type === 'parked') {
+    if (event.type === 'arrived') {
+      this.audio.honk(event.vehicle);
+    } else if (event.type === 'parked') {
       const detail = this.economy.level >= 2 ? qualityLabel(event.quality) + ' · ' + event.quality + '/100'
         : `${bayName(event.bay)} numaralı park yeri`;
       this.ui.flash('ok', 'Park tamamlandı', detail);

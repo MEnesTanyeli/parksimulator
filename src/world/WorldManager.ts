@@ -5,7 +5,7 @@ import {
   Vec3, type AppBase, type StandardMaterial,
 } from 'playcanvas';
 import type { AssetManager } from '../assets/AssetManager.ts';
-import { graphicsPresets, type GraphicsQuality, type ShadowQuality } from '../config.ts';
+import { gameConfig, graphicsPresets, layout, type GraphicsQuality, type ShadowQuality } from '../config.ts';
 import type { CustomerManager } from '../customers/CustomerManager.ts';
 import type { ParkingManager } from '../parking/ParkingManager.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
@@ -28,7 +28,6 @@ export class WorldManager {
   private readonly rain = new Entity('Rainfall');
   private readonly sunColor = new Color();
   private readonly district: District;
-  private raining = false;
 
   constructor(private readonly app: AppBase, assets: AssetManager) {
     const device = app.graphicsDevice;
@@ -45,44 +44,30 @@ export class WorldManager {
   }
 
   private createRain(): void {
+    const { particles, lifetime, spawnInterval, volume } = gameConfig.environment.rain;
     this.rain.addComponent('particlesystem', {
+      enabled: false,
       autoPlay: false,
-      numParticles: 520,
-      lifetime: 1.25,
-      rate: 0.0045,
-      rate2: 0.009,
+      numParticles: particles,
+      lifetime,
+      rate: spawnInterval,
       preWarm: true,
       loop: true,
       emitterShape: EMITTERSHAPE_BOX,
-      emitterExtents: new Vec3(16, 7, 16),
-      wrap: true,
-      wrapBounds: new Vec3(32, 18, 32),
-      localSpace: false,
-      velocityGraph: new CurveSet([
-        [0, -0.45, 1, -0.45],
-        [0, -9.5, 1, -9.5],
-        [0, -0.3, 1, -0.3],
-      ]),
-      velocityGraph2: new CurveSet([
-        [0, 0.45, 1, 0.45],
-        [0, -12, 1, -12],
-        [0, 0.3, 1, 0.3],
-      ]),
-      colorGraph: new CurveSet([
-        [0, 0.63, 1, 0.63],
-        [0, 0.76, 1, 0.76],
-        [0, 0.88, 1, 0.88],
-      ]),
-      alphaGraph: new Curve([0, 0.04, 0.08, 0.58, 0.82, 0.5, 1, 0]),
-      scaleGraph: new Curve([0, 0.012, 1, 0.012]),
+      emitterExtents: new Vec3(...volume),
+      localSpace: true,
+      velocityGraph: new CurveSet([[0, 0.55], [0, -9.5], [0, 0.12]]),
+      velocityGraph2: new CurveSet([[0, 0.9], [0, -12], [0, 0.3]]),
+      colorGraph: new CurveSet([[0, 0.82], [0, 0.9], [0, 0.98]]),
+      alphaGraph: new Curve([0, 0, 0.14, 0.76, 0.8, 0.56, 1, 0]),
+      scaleGraph: new Curve([0, 0.0115]),
+      scaleGraph2: new Curve([0, 0.0155]),
       blendType: BLEND_NORMAL,
       depthWrite: false,
       lighting: false,
-      intensity: 0.7,
       alignToMotion: true,
-      stretch: 0.033,
+      stretch: 0.043,
     });
-    this.rain.particlesystem!.enabled = false;
     this.root.addChild(this.rain);
   }
 
@@ -194,25 +179,26 @@ export class WorldManager {
   }
 
   pauseWeather(paused: boolean): void {
-    if (!this.raining) return;
-    if (paused) this.rain.particlesystem!.pause();
-    else this.rain.particlesystem!.unpause();
+    const particles = this.rain.particlesystem!;
+    if (!particles.enabled) return;
+    if (paused) particles.pause();
+    else particles.resume();
   }
 
   private syncRain(camera: Entity): void {
-    const position = camera.getPosition();
-    this.rain.setPosition(position.x, 11.5, position.z);
-    const raining = this.environment.weather === 'rainy';
     const particles = this.rain.particlesystem!;
-    if (raining && !this.raining) {
-      particles.enabled = true;
-      particles.reset();
-      particles.play();
-    } else if (!raining && this.raining) {
-      particles.stop();
+    if (this.environment.weather === 'sunny') {
       particles.enabled = false;
+      return;
     }
-    this.raining = raining;
+
+    const { x, y, z } = camera.getPosition();
+    this.rain.setPosition(x, y + layout.rainHeightAboveCamera, z);
+    if (!particles.enabled) {
+      particles.enabled = true;
+      particles.play();
+      particles.reset();
+    }
   }
 
   refresh(parking: ParkingManager): void {

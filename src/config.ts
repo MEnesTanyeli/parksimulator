@@ -9,6 +9,7 @@ export const gameConfig = {
   parkingAngle: 13 * Math.PI / 180,
   fixedStep: 1 / 90,
   maximumFrame: 0.08,
+  vehicleAudio: { driverLevel: 0.52, trafficLevel: 0.37, hornLevel: 0.54, hornDuration: 0.34, referenceDistance: 4 },
   progression: {
     xpThresholds: [0, 40, 120, 220, 340, 480, 640, 820, 1020, 1250],
     normalXp: 20,
@@ -43,6 +44,7 @@ export const gameConfig = {
     morningEndHour: 11,
     noonEndHour: 17,
     rainyWindows: [[76, 128], [216, 268]],
+    rain: { particles: 480, lifetime: 0.85, spawnInterval: 0.0023, volume: [22, 4.5, 22] },
   },
 } as const;
 
@@ -61,6 +63,7 @@ export const layout = {
   road: { nearLane: 19.7, farLane: 23.55 },
   damageArea: { halfWidth: 14.5, north: -12, south: 14.5 },
   assistantDrivingArea: { west: -12.8, east: 12.35, north: -9.8, south: 11.1 },
+  rainHeightAboveCamera: 3.1,
   upgrades: {
     camera: { x: 4.82, y: 2.83, z: 10.61 },
     vending: { x: 3.08, z: 10.12 },
