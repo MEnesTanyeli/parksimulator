@@ -1,5 +1,5 @@
 import { Color, Entity, TONEMAP_NEUTRAL, Vec3, type AppBase } from 'playcanvas';
-import { layout } from '../config.ts';
+import { layout, pilotSedan } from '../config.ts';
 import { angleDelta, clamp, damp, RAD_TO_DEG } from '../math.ts';
 import type { VehicleController } from '../vehicles/VehicleController.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
@@ -82,13 +82,15 @@ export class CameraController {
 
   private chase(vehicle: VehicleController, dt: number, instant = false): void {
     const { x, z, yaw, speed } = vehicle.viewPose;
+    const profile = vehicle.visual.color ? pilotSedan.camera : null;
     this.chaseYaw += angleDelta(this.chaseYaw, yaw + this.orbit) * (instant ? 1 : damp(6.5, dt));
-    const distance = followDistance + Math.min(0.55, Math.abs(speed) * 0.075);
+    const distance = (profile?.distance ?? followDistance) + Math.min(0.55, Math.abs(speed) * 0.075);
     const tracking = instant ? 1 : damp(9, dt);
     this.chaseTilt += (this.tilt - this.chaseTilt) * tracking;
     this.chaseDistance += (distance - this.chaseDistance) * tracking;
     const level = Math.cos(this.chaseTilt) * this.chaseDistance;
-    this.focus.set(x - Math.sin(yaw) * 0.55, 0.92 + vehicle.spec.height * 0.18, z - Math.cos(yaw) * 0.55);
+    const focusZ = profile?.z ?? -0.55;
+    this.focus.set(x + Math.sin(yaw) * focusZ, profile?.height ?? (0.92 + vehicle.spec.height * 0.18), z + Math.cos(yaw) * focusZ);
     this.destination.set(
       this.focus.x + Math.sin(this.chaseYaw) * level,
       this.focus.y + Math.sin(this.chaseTilt) * this.chaseDistance,

@@ -13,6 +13,7 @@ import { PlayerController } from './player/PlayerController.ts';
 import type { MarkerKind, UIManager } from './ui/UIManager.ts';
 import { BusinessUI, dollars } from './ui/BusinessUI.ts';
 import { VehicleManager } from './vehicles/VehicleManager.ts';
+import { shiftHour } from './world/ShiftClock.ts';
 import { WorldManager } from './world/WorldManager.ts';
 
 type Mode = 'intro' | 'play' | 'pause' | 'complaint' | 'report' | 'error';
@@ -149,7 +150,7 @@ export class GameCore {
   private showComplaint(): void {
     const job = this.customers.current!;
     this.freeze('complaint');
-    this.business.complaint(job.service, job.vehicle.spec.label);
+    this.business.complaint(job.service, job.vehicle.label);
   }
 
   private showReport(): void {
@@ -197,7 +198,7 @@ export class GameCore {
       this.accumulator -= step;
       if (this.customers.hasComplaint) break;
     }
-    this.vehicles.syncView(this.accumulator / step);
+    this.vehicles.syncView(this.accumulator / step, shiftHour(this.customers.clock) >= gameConfig.shift.close);
     this.camera.update(frameDt, this.input, this.player, driving);
     const job = this.customers.current;
     const npcVehicle = job && (job.route || this.customers.assistantBusy) ? job.vehicle : null;
@@ -244,7 +245,7 @@ export class GameCore {
       return;
     }
 
-    const label = `MÜŞTERİ ${bayName(current.id)} · ${current.vehicle.spec.label.toLocaleUpperCase('tr-TR')}`;
+    const label = `MÜŞTERİ ${bayName(current.id)} · ${current.vehicle.label.toLocaleUpperCase('tr-TR')}`;
     if (this.customers.assistantBusy) {
       this.ui.mission(label, 'Yardımcı vale görevde', current.phase === 'pickup' ? 'Araç geri teslim alanına götürülüyor.' : 'Araç park alanına götürülüyor.');
       return;
@@ -302,7 +303,7 @@ export class GameCore {
       this.ui.flash('ok', 'Park tamamlandı', detail);
       this.audio.play('park');
     } else if (event.type === 'pickup') {
-      this.ui.flash('notice', 'Araç istendi', `${event.vehicle.spec.label} · ${bayName(event.bay)} numaralı park yeri`);
+      this.ui.flash('notice', 'Araç istendi', `${event.vehicle.label} · ${bayName(event.bay)} numaralı park yeri`);
     } else if (event.type === 'paid') {
       const { receipt } = event;
       const net = receipt.fee + receipt.tip + receipt.extras - receipt.damage - receipt.compensation;
@@ -344,7 +345,8 @@ export class GameCore {
       jobs: this.customers.jobs.map(job => ({ id: job.id, phase: job.phase, bay: job.bay?.id ?? null,
         vehicle: job.vehicle.id, fit: job.fit, readyAt: job.readyAt, quality: job.service.quality, wait: this.customers.wait(job) })),
       vehicles: this.vehicles.all.filter(vehicle => vehicle.active).map(vehicle => ({ id: vehicle.id,
-        asset: vehicle.spec.asset, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw, speed: vehicle.speed,
+        asset: vehicle.spec.asset, label: vehicle.label, visual: vehicle.visual.snapshot(),
+        x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw, speed: vehicle.speed,
         halfLength: vehicle.box.halfLength })),
     };
   }

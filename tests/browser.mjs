@@ -4,9 +4,10 @@ import { cpus, release } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { gameConfig, layout } from '../src/config.ts';
+import { gameConfig, layout, pilotSedan } from '../src/config.ts';
 
-const output = '.test-output';
+const pilot = process.env.PARKING_BROWSER_PILOT === '1';
+const output = pilot ? '.test-output/pilot' : '.test-output';
 const viewport = { width: 1920, height: 1080 };
 const channel = process.env.PARKING_BROWSER_CHANNEL ?? 'chrome';
 const round = value => Math.round(value * 100) / 100;
@@ -18,7 +19,10 @@ function passed(message) {
 }
 
 await mkdir(output, { recursive: true });
-const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const server = await preview({
+  mode: pilot ? 'local-car' : 'production',
+  preview: { host: '127.0.0.1', port: 0 },
+});
 const address = server.httpServer.address();
 const origin = `http://127.0.0.1:${address.port}`;
 
@@ -27,6 +31,8 @@ try {
   try {
     const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1 });
     await context.addInitScript(() => {
+      // Use the long arrival interval while capturing the first complete valet job.
+      if (location.search === '?test') Math.random = () => 0.999;
       if (location.hash.startsWith('#save=')) {
         localStorage.setItem('parking-empire-business-test', decodeURIComponent(location.hash.slice(6)));
         history.replaceState(null, '', location.pathname + location.search);
@@ -43,6 +49,7 @@ try {
     const errors = [];
     const warnings = [];
     const loadedModels = new Set();
+    let pilotLoads = 0;
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error') errors.push(message.text());
@@ -52,9 +59,13 @@ try {
       if (!response.url().startsWith(origin)) return;
       if (response.status() >= 400) errors.push(`HTTP ${response.status()} ${response.url()}`);
       else if (/\.(glb|gltf|bin)$/.test(response.url())) loadedModels.add(response.url().split('.').at(-1));
+      if (/\/pilot-sedan\.local-[\w-]+\.glb$/.test(response.url())) pilotLoads++;
     });
     page.on('requestfailed', request => {
-      if (request.url().startsWith(origin)) errors.push(`${request.failure()?.errorText} ${request.url()}`);
+      if (!request.url().startsWith(origin)) return;
+      const reason = request.failure()?.errorText;
+      if (reason === 'net::ERR_ABORTED' && request.url() === `${origin}/icon.png`) return;
+      errors.push(`${reason} ${request.url()}`);
     });
 
     const screenshot = name => page.screenshot({ path: `${output}/${name}.png`, timeout: 12000 });
@@ -107,6 +118,24 @@ try {
     }
 
     const angularDifference = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    const radians = degrees => degrees * Math.PI / 180;
+    const rotation = (from, to) => angularDifference(radians(from.spin), radians(to.spin));
+
+    function checkRoll(before, after, distance, tolerance = 0.02) {
+      assert.equal(before.wheels.length, 4);
+      assert.equal(after.wheels.length, 4);
+      before.wheels.forEach((wheel, i) => {
+        const expected = -distance / wheel.radius;
+        const difference = Math.abs(angularDifference(expected, rotation(wheel, after.wheels[i])));
+        assert.ok(difference < tolerance, `Tekerlek ${i + 1} dönüş hatası ${difference} rad.`);
+      });
+    }
+
+    function checkSteering(visual, direction) {
+      assert.ok(visual.wheels.slice(0, 2).every(wheel => wheel.steer * direction > 12));
+      assert.ok(visual.wheels.slice(2).every(wheel => Math.abs(wheel.steer) < 0.01));
+    }
+
 
     async function look(dx, dy) {
       // CDP positions are absolute. Deliver relative mouse deltas to the same DOM input listener.
@@ -121,9 +150,15 @@ try {
     }
 
     async function face(yaw) {
-      const current = await state();
-      await look(-angularDifference(current.player.yaw, yaw) / 0.00265, 0);
-      await until('Yürüme kamerası hedef yöne dönmeli', s => Math.abs(angularDifference(s.player.yaw, yaw)) < 0.045);
+      let current = await state();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const offset = angularDifference(current.player.yaw, yaw);
+        if (Math.abs(offset) < 0.018) return;
+        await look(-offset / 0.00265, 0);
+        const clock = current.clock;
+        current = await until('Yürüme kamerası yerleşmeli', s => s.clock >= clock + 0.19);
+      }
+      assert.ok(Math.abs(angularDifference(current.player.yaw, yaw)) < 0.045, `Yürüme kamerası hedef yöne dönmeli (${current.player.yaw}, ${yaw}).`);
     }
 
     async function walkTo(x, z, tolerance = 0.28) {
@@ -160,6 +195,14 @@ try {
     assert.equal(intro.height, viewport.height);
     assert.equal(intro.glError, 0);
     assert.deepEqual(loadedModels, new Set(['glb', 'gltf', 'bin']));
+    assert.equal(pilotLoads, pilot ? 1 : 0);
+    const menuSedan = intro.vehicles.find(vehicle => vehicle.asset === 'sedan');
+    assert.equal(menuSedan.visual?.id, pilot ? pilotSedan.id : undefined);
+    if (pilot) {
+      menuSedan.visual.wheels.forEach(({ position }, i) => {
+        assert.ok(position.every((value, axis) => Math.abs(value - pilotSedan.wheels[i].position[axis]) < 0.001));
+      });
+    }
     await screenshot('ana-menu');
     passed('Üretim çıktısı WebGL2 ile 1920 × 1080 çözünürlükte açıldı, GLB ve glTF modelleri yüklendi');
 
@@ -178,7 +221,16 @@ try {
     await delay(170);
     passed('Grafik önayarları ve ayrı gölge seçimi uygulandı');
 
-    const incoming = await until('Müşteri girişe doğru hareket etmeli', s => s.task === 'arriving' && taskVehicle(s).speed > 0.8);
+    let incoming = await until('Müşteri girişe doğru hareket etmeli', s => s.task === 'arriving' && taskVehicle(s).speed > 0.8);
+    if (pilot) {
+      const before = taskVehicle(incoming);
+      incoming = await until('Otomatik geliş dört tekerleği döndürmeli', s =>
+        s.task === 'arriving' && rotation(before.visual.wheels[0], taskVehicle(s).visual.wheels[0]) < -0.4);
+      const after = taskVehicle(incoming);
+      const distance = Math.hypot(after.x - before.x, after.z - before.z);
+      checkRoll(before.visual, after.visual, distance, 0.13);
+      passed('Müşteri sürüşünde dört tekerlek alınan mesafeyle orantılı döndü');
+    }
     await face(0);
     await page.locator('#objective[data-kind="arrival"][data-side="right"] .objective-edge').waitFor({ timeout: 2500 });
     await face(Math.atan2(incoming.player.x - taskVehicle(incoming).x, incoming.player.z - taskVehicle(incoming).z));
@@ -198,6 +250,7 @@ try {
     assert.ok(sprinted.player.z - sprintStart.player.z > walkStart.player.z - walked.player.z + 0.32);
     passed('WASD, Shift ve fareyle birinci şahıs kontrolü doğrulandı');
 
+    await forSeconds([], 0.30);
     await walkTo(3.45, 9.4);
     await face(Math.PI);
     const wall = await forSeconds(['w'], 0.85);
@@ -236,6 +289,37 @@ try {
     await page.locator('#objective').waitFor({ state: 'hidden' });
     passed('Gelen aracın işareti durunca ARACI AL olarak değişti. Araca E ile binince işaret gizlendi ve gövde çarpışması doğrulandı');
 
+    if (pilot) {
+      const stopped = await state();
+      const left = await held(['a'], s => active(s).visual.wheels[0].steer > 23, 'Ön tekerlekler sola dönmeli');
+      const right = await held(['d'], s => active(s).visual.wheels[0].steer < -23, 'Ön tekerlekler sağa dönmeli');
+      checkSteering(active(left).visual, 1);
+      checkSteering(active(right).visual, -1);
+      checkRoll(active(stopped).visual, active(left).visual, 0);
+      checkRoll(active(stopped).visual, active(right).visual, 0);
+      await look(-1.32 / 0.0036, -62);
+      await page.keyboard.down('d');
+      try {
+        await until('Gündüz yan görünüşü ve sağ direksiyon', s =>
+          s.camera[0] - s.vehicleView.x > 3 && active(s).visual.wheels[0].steer < -32);
+        await screenshot('sedan-gunduz-yan');
+      } finally {
+        await page.keyboard.up('d');
+      }
+      await look(1.32 / 0.0036, 62);
+      const centered = await until('Direksiyon merkezlenmeli', s => Math.abs(active(s).visual.wheels[0].steer) < 0.01);
+      const forward = await held(['w'], s => s.vehicleView.z < centered.vehicleView.z - 0.32, 'Sedan ileri yuvarlanmalı');
+      checkRoll(active(centered).visual, active(forward).visual, centered.vehicleView.z - forward.vehicleView.z);
+      assert.equal(active(forward).visual.head, 0);
+      await page.keyboard.down('Space');
+      try {
+        await until('Fren lambası yanmalı ve araç durmalı', s => active(s).speed === 0 && active(s).visual.tail > 1);
+      } finally {
+        await page.keyboard.up('Space');
+      }
+      await until('Fren bırakılınca gündüz stop lambası sönmeli', s => active(s).visual.tail === 0);
+      passed('İleri yuvarlanma, dururken bağımsız sağ ve sol direksiyon ve fren lambası doğrulandı');
+    }
     await held(['w'], s => active(s).z < -2.37, 'Sedan ileri hareket etmeli');
     await brake();
     await forSeconds([], 0.79);
@@ -270,10 +354,16 @@ try {
     const recovery = await until('Bekleyen müşteri aracını geri istemeli', s => s.task === 'pickup', 21000);
     assert.equal(recovery.occupied, 1);
     assert.equal(taskVehicle(recovery).id, sedan.id);
-    await page.locator('#toast-text').getByText('Mercan sedan · 06 numaralı park yeri', { exact: true }).waitFor({ timeout: 2500 });
+    await page.locator('#toast-text').getByText(`${sedan.label} · 06 numaralı park yeri`, { exact: true }).waitFor({ timeout: 2500 });
     await enter();
+    const reverseStart = await state();
     await page.keyboard.down('s');
     try {
+      if (pilot) {
+        const reversing = await until('Pilot sedan geri yuvarlanmalı', s => s.vehicleView.z > reverseStart.vehicleView.z + 0.32);
+        checkRoll(active(reverseStart).visual, active(reversing).visual, reverseStart.vehicleView.z - reversing.vehicleView.z);
+        passed('Geri viteste dört tekerlek alınan mesafeyle orantılı ters yönde döndü');
+      }
       await until('Kamera ölçümü için araç sabit geri vites hızına ulaşmalı', s => active(s).speed < -4.19 && active(s).z > -4.1);
       report.cameraMotion = await page.evaluate(() => new Promise(resolve => {
         const errors = [];
@@ -328,6 +418,7 @@ try {
     } finally {
       await page.keyboard.up('a');
     }
+    if (pilot) checkSteering(active(await state()).visual, 1);
     await brake();
     const alignedReturn = await state();
     const returnedCar = active(alignedReturn);
@@ -468,19 +559,60 @@ try {
     await until('Kapanıştan sonra geciken araç sahibinin aracı beklemeye devam etmeli', s => s.clock > 481.1 && !s.accepting && s.task === 'pickup');
     await seedShift({ level: 7, clock: 481 });
     await page.locator('#report-dialog[open]').waitFor();
+    await until('Vardiya raporu açıldığında fare serbest kalmalı', s => s.mode === 'report' && !s.pointerLocked);
     await screenshot('vardiya-raporu');
     await page.locator('#next-shift').click();
     await until('Yeni vardiya ertesi gün sabah başlamalı', s => s.day === 2 && s.clock < 3 && s.accepting);
     passed('Seviye kilidi, mağaza bakiyesi, gece vardiyası, geciken teslim ve ertesi gün doğrulandı');
 
-    await seedShift({ level: 9, balance: 1000, owned: ['assistant'], assistant: true, current: 6, jobs: [
-      job(6, 3, 'dropoff', layout.intake, { waitSince: -5 }),
+    await seedShift({ level: 9, balance: 1000, owned: ['assistant'], assistant: true, current: 7, jobs: [
+      job(7, 3, 'dropoff', layout.intake, { waitSince: -5 }),
     ] });
     await until('Yardımcı vale minibüsü üstlenmeli', s => s.assistantBusy && s.task === 'parking');
     await until('Yardımcı vale minibüsü park etmeli', s => s.occupied === 1 && s.jobs[0]?.phase === 'parked', 18000);
-    await until('Yardımcı vale minibüsü park yerinden almalı', s => s.assistantBusy && s.task === 'pickup', 21000);
+    await until('Yardımcı vale minibüsü park yerinden almalı', s => s.assistantBusy && s.task === 'pickup', 27000);
     await until('Yardımcı vale teslim ödemesini tamamlamalı', s => s.money >= 1080, 25000);
     passed('Yardımcı vale minibüsü mevcut sahnede park edip teslim etti');
+
+    if (pilot) {
+      await seedShift({ level: 7, owned: ['lighting'], clock: 710, current: 8, jobs: [
+        job(7, 2, 'parked', layout.bays[5], { bay: 6, occupied: true, readyAt: 880 }),
+        job(8, 4, 'dropoff', layout.intake, { waitSince: 710 }),
+      ] });
+      const night = await until('Gece far ve stop lambaları otomatik yanmalı', s =>
+        taskVehicle(s).visual.head > 1 && taskVehicle(s).visual.tail > 0);
+      assert.equal(taskVehicle(night).label, pilotSedan.colors[1].label);
+      await walkTo(6.22, layout.intake.z - 0.48);
+      await enter();
+      await look(-2.65 / 0.0036, -62);
+      await until('Gece ön görünüşü', s => s.camera[2] - s.vehicleView.z < -2.5 && active(s).visual.head > 1);
+      await screenshot('sedan-gece-on');
+      await look(2.65 / 0.0036, 62);
+      await until('Takip kamerası arkaya dönmeli', s => s.camera[2] - s.vehicleView.z > 4.1);
+
+      const rightTurn = await held(['w', 'd'], s => active(s).yaw < -0.09 && active(s).visual.wheels[0].steer < -18, 'Pilot sedan sağa dönmeli');
+      checkSteering(active(rightTurn).visual, -1);
+      await held(['w', 'a'], s => active(s).yaw > -0.012, 'Pilot sedan sola düzelmeli');
+      await page.keyboard.down('Space');
+      try {
+        await until('Gece fren lambası stop ışığından parlak olmalı', s =>
+          active(s).speed === 0 && active(s).visual.tail > taskVehicle(night).visual.tail + 1);
+        await screenshot('sedan-gece-fren');
+      } finally {
+        await page.keyboard.up('Space');
+      }
+      await until('Gece fren bırakılınca stop seviyesine dönmeli', s => active(s).visual.tail === taskVehicle(night).visual.tail);
+      passed('İki renk, sağa ve sola sürüş, gece farı ve fren ışığı doğrulandı');
+
+      await held(['w'], s => active(s).z < -2.3, 'Pilot sedan park edilmiş SUV’a yaklaşmalı');
+      await held(['w'], s => active(s).speed === 0, 'Pilot sedan SUV’a çarpınca durmalı');
+      const blocked = await forSeconds(['w'], 0.28);
+      const stillBlocked = await forSeconds(['w'], 0.28);
+      assert.ok(Math.abs(active(blocked).z - active(stillBlocked).z) < 0.004);
+      assert.ok(Math.hypot(active(blocked).x - layout.bays[5].x, active(blocked).z - layout.bays[5].z) < 5.1);
+      checkRoll(active(blocked).visual, active(stillBlocked).visual, 0);
+      passed('Pilot sedanın araç çarpışmasında tekerlekler ve gövde birlikte durdu');
+    }
     assert.deepEqual(errors, []);
     report.warnings = warnings;
   } finally {

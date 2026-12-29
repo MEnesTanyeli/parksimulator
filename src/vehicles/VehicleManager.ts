@@ -1,5 +1,5 @@
 import type { Entity, StandardMaterial } from 'playcanvas';
-import { vehicleSpecs, type VehicleClass } from '../config.ts';
+import { pilotSedan, vehicleSpecs, type VehicleClass } from '../config.ts';
 import type { AssetManager } from '../assets/AssetManager.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
 import { VehicleController } from './VehicleController.ts';
@@ -10,7 +10,9 @@ export class VehicleManager {
   constructor(parent: Entity, assets: AssetManager, collisions: CollisionWorld, contactShadow: StandardMaterial) {
     this.all = Array.from({ length: 6 }, (_, index) => {
       const spec = vehicleSpecs[index % vehicleSpecs.length];
-      const vehicle = new VehicleController(index + 1, spec, assets.model(`cars/${spec.asset}`), contactShadow, collisions);
+      const variant = Math.floor(index / vehicleSpecs.length) % pilotSedan.colors.length;
+      const color = assets.usesPilotSedan && spec.asset === 'sedan' ? pilotSedan.colors[variant] : undefined;
+      const vehicle = new VehicleController(index + 1, spec, assets.model(`cars/${spec.asset}`), contactShadow, collisions, color);
       parent.addChild(vehicle.root);
       return vehicle;
     });
@@ -35,7 +37,7 @@ export class VehicleManager {
     for (const vehicle of this.all) vehicle.beginStep();
   }
 
-  syncView(alpha: number): void {
-    for (const vehicle of this.all) vehicle.syncView(alpha);
+  syncView(alpha: number, night: boolean): void {
+    for (const vehicle of this.all) vehicle.syncView(alpha, night);
   }
 }

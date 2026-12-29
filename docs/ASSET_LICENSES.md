@@ -46,6 +46,17 @@ Quaternius modelleri ücretsiz **Standard** arşivinden seçildi. glTF dosyalar�
 | `trees/Leaves_NormalTree_Autumn.webp` | [Quaternius Stylized Nature MegaKit, Leaves_NormalTree_C uyarlaması](https://quaternius.com/packs/stylizednaturemegakit.html) | CC0 1.0, sonbahar renkleri eklendi |
 | `kloofendal-sky.hdr` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Greg Zaal ve Jarod Guest, 1K HDR | [CC0 1.0](https://polyhaven.com/license) |
 
+## Vladek araç paketi
+
+| Yerel dosya | Varlık | Kaynak |
+| --- | --- | --- |
+| `car/low_poly_sedans_11_cars_pack.glb` | Vladek, *Low poly sedans (11 cars pack)* | [Sketchfab model kaydı](https://sketchfab.com/3d-models/low-poly-sedans-11-cars-pack-5d72f137d44d4098967a1bc5b9cdb128) |
+| `car/pilot-sedan.local.glb` | `Car.001` sedanının tekerlekleri ayrılmış yerel uyarlaması | [GLB ile eşleşen model ve lisans metadatası](https://api.sketchfab.com/v3/models/5d72f137d44d4098967a1bc5b9cdb128) |
+
+Kaynak GLB’nin atıf bilgisi Vladek’i ve model kimliğini doğruluyor. Sketchfab kaydındaki **Free Standard** lisansı ticari yapımlarda ve uyarlamalarda kullanıma izin veriyor. Lisansın 2.2 maddesi modelin bağımsız dosya olarak dağıtımını kısıtlıyor. [Sketchfab lisans koşulları](https://sketchfab.com/licenses)
+
+İki GLB de yerel çalışma kopyasında tutulur. Uyarlama kaynak GLB’nin yazar ve lisans bilgilerinin kopyasını içerir. Geliştirme sunucusu ve `local-car` derlemesi uyarlamayı yerel önizlemede kullanır. Dağıtım derlemesi Kenney sedanı kullanır.
+
 ## Yazı tipleri ve yazılım
 
 | Bileşen | Lisans | Kaynak |

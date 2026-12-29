@@ -105,6 +105,83 @@ export const vehicleSpecs = [
 ] as const;
 
 export type VehicleSpec = (typeof vehicleSpecs)[number];
+
+export const wheelNodes = ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'] as const;
+
+type Axle = readonly [halfTrack: number, height: number, z: number, radius: number];
+type Wheel = { position: readonly [number, number, number]; radius: number };
+type CarDimensions = readonly [width: number, height: number, length: number];
+
+const axleWheels = ([x, y, z, radius]: Axle): Wheel[] => [
+  { position: [-x, y, z], radius }, { position: [x, y, z], radius },
+];
+
+const sedanPackFile = 'car/low_poly_sedans_11_cars_pack.glb';
+const sourceFinish = [{ label: 'Kaynak palet', paint: null }] as const;
+
+function packVehicle(category: VehicleClass, dimensions: CarDimensions, wheels: readonly Wheel[]) {
+  const [width, height, length] = dimensions;
+  return {
+    file: sedanPackFile, category, dimensions, wheels, steering: vehicleClasses[category].steering,
+    collider: { halfWidth: width / 2 + 0.09, halfLength: length / 2 + 0.06 },
+    camera: { distance: Math.max(6.15, length + 1.5), height: 0.92 + height * 0.18, z: -0.55 },
+    colors: sourceFinish,
+  };
+}
+
+export const pilotSedan = {
+  ...packVehicle('car', [1.6823, 1.544, 4.2869], [
+    ...axleWheels([0.6232, 0.3286, -1.4405, 0.32856]), ...axleWheels([0.6032, 0.3286, 0.9961, 0.32856]),
+  ]),
+  id: 'Car.001',
+  sourceFile: sedanPackFile,
+  file: 'car/pilot-sedan.local.glb',
+  widthScale: 0.94,
+  collider: { halfWidth: vehicleSpecs[0].halfWidth, halfLength: vehicleSpecs[0].halfLength },
+  colors: [{ label: 'Bakır sedan', paint: null }, { label: 'Petrol mavisi sedan', paint: '#245a72' }],
+  lamps: { head: { color: '#fff0cc', intensity: 1.65 }, tail: { color: '#ff2113', night: 0.35, brake: 2.25 } },
+} as const;
+
+export type PilotSedanColor = (typeof pilotSedan.colors)[number];
+
+// Source node keys identify models in the pack. Unconverted entries describe geometry only.
+export const sedanPackCatalog = {
+  'Car.001': pilotSedan,
+  'Car.002': packVehicle('car', [1.7897, 1.544, 4.4092], [
+    ...axleWheels([0.7222, 0.3286, -1.3793, 0.3271]), ...axleWheels([0.7518, 0.3286, 1.0573, 0.3286]),
+  ]),
+  'Car.003': packVehicle('car', [1.7897, 1.511, 3.8124], [
+    ...axleWheels([0.6893, 0.3366, -1.2023, 0.3366]), ...axleWheels([0.713, 0.3376, 0.9041, 0.3347]),
+  ]),
+  'Car.004': packVehicle('car', [1.7897, 1.8801, 4.2854], [
+    ...axleWheels([0.6748, 0.3297, -1.4658, 0.3296]), ...axleWheels([0.6417, 0.3297, 0.9708, 0.3286]),
+  ]),
+  'Car.005': packVehicle('car', [1.7897, 1.544, 4.3894], [
+    ...axleWheels([0.663, 0.3286, -1.4313, 0.3286]), ...axleWheels([0.6417, 0.3286, 1.0053, 0.3286]),
+  ]),
+  'Car.006': packVehicle('car', [1.7641, 1.5149, 4.2778], [
+    { position: [-0.6352, 0.3538, -1.4283], radius: 0.2751 }, { position: [0.6622, 0.3149, -1.4367], radius: 0.3149 },
+    { position: [-0.6303, 0.3367, 1.0009], radius: 0.2915 }, { position: [0.6392, 0.3347, 0.9996], radius: 0.2934 },
+  ]),
+  'Car.007': packVehicle('large', [1.7897, 1.544, 5.5955], [
+    ...axleWheels([0.663, 0.3286, -2.0884, 0.3286]), ...axleWheels([0.6417, 0.3286, 1.784, 0.3286]),
+  ]),
+  'Car.008': packVehicle('car', [1.7897, 1.551, 4.2659], [
+    ...axleWheels([0.6251, 0.3365, -1.3504, 0.3353]), ...axleWheels([0.6719, 0.3347, 1.0759, 0.3347]),
+  ]),
+  'Car.010': {
+    ...packVehicle('car', [1.8346, 1.6418, 4.378], []),
+    tracks: [[-0.8143, 0.2977, -1.3742], [0.8143, 0.2977, -1.3742], [-0.8143, 0.2977, 1.0568], [0.8143, 0.2977, 1.0568]],
+  },
+  'Car.011': {
+    ...packVehicle('car', [1.7953, 1.9366, 4.2524], []),
+    tracks: [[-0.708, 0.2977, -1.4026], [0.708, 0.2977, -1.4026], [-0.708, 0.2977, 1.0284], [0.708, 0.2977, 1.0284]],
+  },
+  'Car.013': packVehicle('car', [1.7991, 1.991, 4.2869], [
+    ...axleWheels([0.663, 0.3286, -1.4405, 0.3286]), ...axleWheels([0.6417, 0.3286, 0.9961, 0.3286]),
+  ]),
+} as const;
+
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ShadowQuality = 'off' | 'soft' | 'high';
 

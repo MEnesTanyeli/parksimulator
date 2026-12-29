@@ -41,6 +41,11 @@ export class DesktopInput implements GameInput {
     });
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === canvas;
+      if (locked && !this.enabled) {
+        this.wasLocked = false;
+        document.exitPointerLock();
+        return;
+      }
       if (this.wasLocked && !locked && this.enabled) onPause();
       if (locked) {
         this.lookX = 0;

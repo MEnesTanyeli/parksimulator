@@ -1,4 +1,10 @@
 import { Asset, Color, StandardMaterial, type AppBase, type ContainerResource, type Entity, type Texture } from 'playcanvas';
+import { pilotSedan } from '../config.ts';
+
+const localSedans = import.meta.env.DEV || import.meta.env.MODE === 'local-car'
+  ? import.meta.glob<string>('../../car/pilot-sedan.local.glb', { query: '?url', import: 'default' })
+  : {};
+const pilotModel = localSedans[`../../${pilotSedan.file}`];
 
 const models = {
   'cars/sedan': 'glb', 'cars/suv-luxury': 'glb', 'cars/van': 'glb',
@@ -21,6 +27,8 @@ export class AssetManager {
   private readonly materials = new Map<string, StandardMaterial>();
   sky!: Texture;
 
+  get usesPilotSedan(): boolean { return pilotModel !== undefined; }
+
   constructor(private readonly app: AppBase) {}
 
   async load(progress: (fraction: number) => void): Promise<void> {
@@ -30,14 +38,16 @@ export class AssetManager {
     const report = () => { progress(++completed / count); };
     await Promise.all([
       ...names.map(async name => {
-        const asset = await this.loadAsset(name, 'container', `${name}.${models[name]}`);
+        const customSedan = name === 'cars/sedan' ? pilotModel : undefined;
+        const url = customSedan ? await customSedan() : `${import.meta.env.BASE_URL}assets/${name}.${models[name]}`;
+        const asset = await this.loadAsset(name, 'container', url);
         const container = asset.resource as ContainerResource;
         const template = container.instantiateRenderEntity({ castShadows: true, receiveShadows: true });
-        this.prepare(name, template);
+        if (!customSedan) this.prepare(name, template);
         this.templates.set(name, template);
         report();
       }),
-      this.loadAsset('Kloofendal sky', 'texture', 'kloofendal-sky.hdr').then(asset => {
+      this.loadAsset('Kloofendal sky', 'texture', `${import.meta.env.BASE_URL}assets/kloofendal-sky.hdr`).then(asset => {
         this.sky = asset.resource as Texture;
         report();
       }),
@@ -50,8 +60,8 @@ export class AssetManager {
     return template.clone();
   }
 
-  private loadAsset(name: string, type: 'container' | 'texture', file: string): Promise<Asset> {
-    const asset = new Asset(name, type, { url: `${import.meta.env.BASE_URL}assets/${file}` });
+  private loadAsset(name: string, type: 'container' | 'texture', url: string): Promise<Asset> {
+    const asset = new Asset(name, type, { url });
     this.app.assets.add(asset);
     return new Promise((resolve, reject) => {
       asset.once('load', resolve);

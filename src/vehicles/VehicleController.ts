@@ -1,23 +1,25 @@
 import { Entity, math, type StandardMaterial } from 'playcanvas';
-import { gameConfig, vehicleClasses, type VehicleSpec } from '../config.ts';
-import { angleDelta, approach, clamp, createBox, overlapsCircle, RAD_TO_DEG, setBoxPose, TAU, type Box } from '../math.ts';
+import { gameConfig, vehicleClasses, type PilotSedanColor, type VehicleSpec } from '../config.ts';
+import { angleDelta, approach, clamp, createBox, overlapsCircle, RAD_TO_DEG, setBoxPose, type Box } from '../math.ts';
 import type { GameInput } from '../player/Input.ts';
 import type { PlayerController } from '../player/PlayerController.ts';
 import type { CollisionWorld } from '../world/CollisionWorld.ts';
+import { VehicleVisual } from './VehicleVisual.ts';
 
 export class VehicleController {
   readonly root: Entity;
   readonly box: Box;
+  readonly visual: VehicleVisual;
   readonly viewPose = { x: 0, z: 0, yaw: 0, speed: 0 };
   speed = 0;
   steering = 0;
   private contact: Box | 'boundary' | null = null;
   private contactCooldown = 0;
-  private wheelAngle = 0;
+  private wheelTravel = 0;
+  private braking = false;
   private directionWait = 0;
-  private readonly previousPose = { x: 0, z: 0, yaw: 0, speed: 0, steering: 0, wheelAngle: 0 };
+  private readonly previousPose = { x: 0, z: 0, yaw: 0, speed: 0, steering: 0, wheelTravel: 0 };
   private readonly probe: Box;
-  private readonly wheels: { steer: Entity; spin: Entity; front: boolean }[] = [];
 
   constructor(
     readonly id: number,
@@ -25,31 +27,14 @@ export class VehicleController {
     model: Entity,
     shadow: StandardMaterial,
     private readonly collisions: CollisionWorld,
+    color?: PilotSedanColor,
   ) {
-    this.root = new Entity(`Vehicle ${id} · ${spec.label}`);
+    this.root = new Entity(`Vehicle ${id} · ${color?.label ?? spec.label}`);
     this.box = createBox(0, 0, spec.halfWidth, spec.halfLength);
     this.probe = createBox(0, 0, spec.halfWidth, spec.halfLength);
     collisions.vehicles.push(this.box);
 
-    for (const name of ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right']) {
-      const wheel = model.findByName(name) as Entity;
-      const local = wheel.getLocalPosition();
-      const axle = new Entity(name + ' axle');
-      axle.setLocalPosition(-local.x * spec.scaleX, local.y * spec.scaleY, -local.z * spec.scaleZ + spec.modelOffsetZ);
-      const spin = new Entity('Wheel rotation');
-      wheel.parent?.removeChild(wheel);
-      wheel.setLocalPosition(0, 0, 0);
-      wheel.setLocalEulerAngles(0, 180, 0);
-      wheel.setLocalScale(spec.scaleX, spec.scaleY, spec.scaleY);
-      spin.addChild(wheel);
-      axle.addChild(spin);
-      this.root.addChild(axle);
-      this.wheels.push({ steer: axle, spin, front: name.includes('front') });
-    }
-    model.setLocalPosition(0, 0, spec.modelOffsetZ);
-    model.setLocalEulerAngles(0, 180, 0);
-    model.setLocalScale(spec.scaleX, spec.scaleY, spec.scaleZ);
-    this.root.addChild(model);
+    this.visual = new VehicleVisual(this.root, model, spec, color);
 
     const contact = new Entity('Underbody contact shadow');
     contact.addComponent('render', { type: 'plane', material: shadow, castShadows: false, receiveShadows: false });
@@ -63,12 +48,13 @@ export class VehicleController {
   get z(): number { return this.box.z; }
   get yaw(): number { return this.box.yaw; }
   get active(): boolean { return this.box.enabled; }
+  get label(): string { return this.visual.color?.label ?? this.spec.label; }
 
   activate(x: number, z: number, yaw: number): void {
     this.box.enabled = true;
     this.root.enabled = true;
     this.place(x, z, yaw);
-    this.wheelAngle = 0;
+    this.wheelTravel = 0;
     this.contact = null;
     this.contactCooldown = 0;
     this.stop();
@@ -85,6 +71,7 @@ export class VehicleController {
   stop(): void {
     this.speed = 0;
     this.steering = 0;
+    this.braking = false;
     this.directionWait = 0;
   }
 
@@ -103,10 +90,12 @@ export class VehicleController {
   drive(dt: number, input: GameInput, onImpact?: (speed: number, other: Box | 'boundary') => void): void {
     const handling = vehicleClasses[this.spec.category];
     const throttle = input.forward;
+    const oppositeDirection = throttle * this.speed < 0;
+    this.braking = input.handbrake || oppositeDirection;
     this.directionWait = Math.max(0, this.directionWait - dt);
     if (input.handbrake) {
       this.speed = approach(this.speed, 0, handling.handbrake * dt);
-    } else if (throttle * this.speed < 0) {
+    } else if (oppositeDirection) {
       this.speed = approach(this.speed, 0, handling.brake * dt);
       this.directionWait = 0.14;
     } else if (throttle && this.directionWait === 0) {
@@ -137,18 +126,20 @@ export class VehicleController {
     if (this.contactCooldown <= 0) this.contact = null;
     if (distance === 0) return;
     this.place(x, z, yaw);
-    this.wheelAngle = (this.wheelAngle - distance / this.spec.wheelRadius) % TAU;
+    this.wheelTravel += distance;
   }
 
   follow(x: number, z: number, yaw: number, speed: number, yawRate: number, dt: number, player: PlayerController | null): boolean {
     const distance = Math.hypot(x - this.x, z - this.z);
     if (!this.tryMove(x, z, yaw, player)) {
+      this.braking = this.speed !== 0;
       this.speed = 0;
       return false;
     }
     this.steering = approach(this.steering, clamp(yawRate * this.spec.wheelbase, -0.58, 0.58), dt * 4);
+    this.braking = Math.abs(this.speed) - Math.abs(speed) > 0.001;
     this.speed = speed;
-    this.wheelAngle = (this.wheelAngle - Math.sign(speed) * distance / this.spec.wheelRadius) % TAU;
+    this.wheelTravel += Math.sign(speed) * distance;
     return true;
   }
 
@@ -162,10 +153,10 @@ export class VehicleController {
     previous.yaw = this.yaw;
     previous.speed = this.speed;
     previous.steering = this.steering;
-    previous.wheelAngle = this.wheelAngle;
+    previous.wheelTravel = this.wheelTravel;
   }
 
-  syncView(alpha: number): void {
+  syncView(alpha: number, night = false): void {
     if (!this.active) return;
     const previous = this.previousPose;
     const pose = this.viewPose;
@@ -173,13 +164,9 @@ export class VehicleController {
     pose.z = math.lerp(previous.z, this.z, alpha);
     pose.yaw = previous.yaw + angleDelta(previous.yaw, this.yaw) * alpha;
     pose.speed = math.lerp(previous.speed, this.speed, alpha);
-    const steering = math.lerp(previous.steering, this.steering, alpha) * RAD_TO_DEG;
-    const spin = (previous.wheelAngle + angleDelta(previous.wheelAngle, this.wheelAngle) * alpha) * RAD_TO_DEG;
     this.root.setPosition(pose.x, 0.006, pose.z);
     this.root.setEulerAngles(0, pose.yaw * RAD_TO_DEG, 0);
-    for (const wheel of this.wheels) {
-      if (wheel.front) wheel.steer.setLocalEulerAngles(0, steering, 0);
-      wheel.spin.setLocalEulerAngles(spin, 0, 0);
-    }
+    this.visual.sync(math.lerp(previous.wheelTravel, this.wheelTravel, alpha),
+      math.lerp(previous.steering, this.steering, alpha), night, this.braking);
   }
 }

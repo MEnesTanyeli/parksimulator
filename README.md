@@ -13,6 +13,15 @@ npm run dev
 
 [Yerel oyunu aç](http://127.0.0.1:5173/) ve **Vardiyaya başla** düğmesine bas. Üretim çıktısını denemek için `npm run build` ve `npm run preview` komutlarını kullan. `dist/` bir statik web sunucusundan servis edilebilir. Modeller, yazı tipleri ve gökyüzü yerel olarak sunulur.
 
+### Aşama 3 sedan önizlemesi
+
+`car/low_poly_sedans_11_cars_pack.glb` elindeyse aşağıdaki komut pilot sedanı hazırlar. Ardından `npm run dev` ile yerel oyunu açabilirsin. [Aşama 3 araç raporu](docs/ASAMA_3.md)
+
+```sh
+node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/prepare-pilot-sedan.mjs
+npm run dev
+```
+
 ## Kontroller
 
 | Tuş | Yaya | Araçta |
